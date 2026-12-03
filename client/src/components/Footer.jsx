@@ -35,7 +35,7 @@ export default function Footer() {
         </div>
       </div>
       <div className="container footer-bottom">
-        <span>© {new Date().getFullYear()} CineVerse · A DTI project by Group 24</span>
+        <span>© {new Date().getFullYear()} CineVerse</span>
         <span>Payments are simulated — no real money is charged.</span>
       </div>
     </footer>
