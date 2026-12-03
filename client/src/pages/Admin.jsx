@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { Empty, ErrorBox, Loader, Poster, useAsync } from '../components/ui.jsx';
 import { fmtDate, fmtTime, inr } from '../utils.js';
+import CountUp from '../motion/CountUp.jsx';
 
 function Bars({ rows, label, value, format = (v) => v }) {
   const max = Math.max(...rows.map((r) => r[value]), 1);
@@ -27,11 +28,11 @@ function Overview() {
   const { totals, byMovie, byCity, daily, byEvent } = q.data;
   return (
     <>
-      <div className="stat-grid">
-        <div className="stat"><small>Total revenue</small><strong>{inr(totals.allRevenue ?? totals.revenue)}</strong><span className="muted small">{inr(totals.revenue)} cinema · {inr(totals.eventRevenue || 0)} events</span></div>
-        <div className="stat"><small>Movie bookings</small><strong>{totals.bookings}</strong><span className="muted small">{totals.tickets} tickets</span></div>
-        <div className="stat"><small>Event & dining passes</small><strong>{totals.eventBookings || 0}</strong><span className="muted small">{totals.eventPasses || 0} guests</span></div>
-        <div className="stat"><small>Users</small><strong>{totals.users}</strong><span className="muted small">{totals.premiumUsers} premium</span></div>
+      <div className="stat-grid" data-reveal="stagger">
+        <div className="stat"><small>Total revenue</small><strong><CountUp to={totals.allRevenue ?? totals.revenue} format={inr} /></strong><span className="muted small">{inr(totals.revenue)} cinema · {inr(totals.eventRevenue || 0)} events</span></div>
+        <div className="stat"><small>Movie bookings</small><strong><CountUp to={totals.bookings} /></strong><span className="muted small">{totals.tickets} tickets</span></div>
+        <div className="stat"><small>Event & dining passes</small><strong><CountUp to={totals.eventBookings || 0} /></strong><span className="muted small">{totals.eventPasses || 0} guests</span></div>
+        <div className="stat"><small>Users</small><strong><CountUp to={totals.users} /></strong><span className="muted small">{totals.premiumUsers} premium</span></div>
         <div className="stat"><small>Cancellations</small><strong>{totals.cancelled}</strong></div>
       </div>
       <div className="admin-charts">

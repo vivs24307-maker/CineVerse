@@ -139,7 +139,7 @@ export default function Navbar() {
           {CATEGORIES.map((c) => {
             const Icon = c.icon;
             return (
-              <NavLink key={c.to} to={c.to} className={() => `cat-link ${isActive(c, location) ? 'active' : ''}`}>
+              <NavLink key={c.to} to={c.to} state={{ curtain: true }} className={() => `cat-link ${isActive(c, location) ? 'active' : ''}`}>
                 <Icon size={16} />
                 <span>{c.label}</span>
               </NavLink>

@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { useSaved } from '../context/SavedContext.jsx';
 import { Empty, ErrorBox, Loader, MovieCard, useAsync } from '../components/ui.jsx';
 import EventCard from '../components/EventCard.jsx';
+import KineticText from '../motion/KineticText.jsx';
 
 /** Everything the user marked "Interested". Un-saving a card hides it right away. */
 export default function Saved() {
@@ -23,7 +24,7 @@ export default function Saved() {
       <div className="page-head">
         <div>
           <span className="eyebrow"><Heart size={14} /> Saved</span>
-          <h1>Things you're interested in</h1>
+          <KineticText text="Things you're interested in" />
           <p className="muted">{total ? `${total} saved · we'll keep them here for you` : 'Tap the heart on any film or event to keep it here.'}</p>
         </div>
         {total > 0 && (

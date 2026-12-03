@@ -8,6 +8,7 @@ import { ToastProvider } from './context/ToastContext.jsx';
 import { SavedProvider } from './context/SavedContext.jsx';
 import './styles.css';
 import './design.css';
+import './motion/motion.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -13,6 +13,9 @@ import { HeroSkeleton, SectionSkeleton } from '../components/Skeleton.jsx';
 import TrailerModal from '../components/TrailerModal.jsx';
 import EventCard from '../components/EventCard.jsx';
 import SaveButton from '../components/SaveButton.jsx';
+import KineticText from '../motion/KineticText.jsx';
+import CountUp from '../motion/CountUp.jsx';
+import PixelButton from '../motion/PixelButton.jsx';
 
 /** Horizontal rail with arrow buttons (desktop) and swipe (touch). */
 function Rail({ title, sub, link, linkLabel = 'See all', children, className = '' }) {
@@ -20,7 +23,7 @@ function Rail({ title, sub, link, linkLabel = 'See all', children, className = '
   const scroll = (dir) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' });
   return (
     <section className={`container rail ${className}`}>
-      <div className="rail-head">
+      <div className="rail-head" data-reveal>
         <div>
           <h2>{title}</h2>
           {sub && <p className="rail-sub">{sub}</p>}
@@ -31,7 +34,7 @@ function Rail({ title, sub, link, linkLabel = 'See all', children, className = '
           <button className="rail-arrow" onClick={() => scroll(1)} aria-label={`Scroll ${title} right`}><ChevronRight size={18} /></button>
         </div>
       </div>
-      <div className="rail-track" ref={ref}>{children}</div>
+      <div className="rail-track" ref={ref} data-reveal="stagger">{children}</div>
     </section>
   );
 }
@@ -63,14 +66,14 @@ function Spotlight({ movies, citySlug }) {
 
   return (
     <section className="container spotlight-wrap" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      <div className="spotlight">
+      <div className="spotlight" data-tilt="6">
         <div className="spotlight-bg" key={m.id} style={{ backgroundImage: `url("${m.backdrop_url || m.poster_url}")` }} />
         <div className="spotlight-shade" />
         <div className="spotlight-content" key={`c${m.id}`}>
           <span className={`spot-kicker ${m.featured ? 'gold' : ''}`}>
             {m.featured ? <><Sparkles size={14} /> Headline release</> : <>In cinemas now</>}
           </span>
-          <h1>{m.title}</h1>
+          <KineticText text={m.title} delay={0.1} />
           {m.tagline && <p className="spot-tagline">{m.tagline}</p>}
           <div className="spot-meta">
             {m.rating ? <span className="spot-rating">★ {m.rating}</span> : <span className="spot-new">New</span>}
@@ -83,9 +86,9 @@ function Spotlight({ movies, citySlug }) {
           </div>
           <p className="spot-desc">{m.description}</p>
           <div className="spot-actions">
-            <button className="btn btn-primary btn-lg" onClick={() => jumpIn(m)}><Box size={18} /> Book in 3D</button>
-            <Link to={`/movies/${m.slug}/tickets`} className="btn btn-glass btn-lg"><Ticket size={18} /> Showtimes</Link>
-            {m.trailer_url && <button className="btn btn-glass btn-lg" onClick={() => setTrailerOpen(true)}><Play size={18} /> Trailer</button>}
+            <PixelButton onClick={() => jumpIn(m)} className="btn-lg"><Box size={18} /> Book in 3D</PixelButton>
+            <Link to={`/movies/${m.slug}/tickets`} className="btn btn-glass btn-lg" data-magnetic="0.2"><Ticket size={18} /> Showtimes</Link>
+            {m.trailer_url && <button className="btn btn-glass btn-lg" data-magnetic="0.2" onClick={() => setTrailerOpen(true)}><Play size={18} /> Trailer</button>}
             <SaveButton kind="movie" id={m.id} title={m.title} variant="glass" />
           </div>
         </div>
@@ -178,15 +181,16 @@ export default function Home() {
     <div className="home">
       <Spotlight movies={movies.slice(0, 6)} citySlug={citySlug} />
 
-      <section className="container explore">
+      <section className="container explore" data-reveal="stagger">
         {EXPLORE.map((x) => {
           const Icon = x.icon;
           const n = x.key === 'movies' ? movies.length : countsByType?.[x.key] || 0;
           return (
-            <Link key={x.label} to={x.to} className="explore-tile" style={{ '--a': x.from, '--b': x.to2 || x.to }}>
+            <Link key={x.label} to={x.to} state={{ curtain: true }} className="explore-tile" data-tilt="12" style={{ '--a': x.from, '--b': x.to2 || x.to }}>
               <Icon size={26} />
               <strong>{x.label}</strong>
-              <small>{n ? `${n} in ${cityName}` : 'Coming up'}</small>
+              <small>{n ? <><CountUp to={n} /> in {cityName}</> : 'Coming up'}</small>
+              <span className="tilt-glare" aria-hidden="true" />
             </Link>
           );
         })}
@@ -210,15 +214,15 @@ export default function Home() {
 
       {featured && (
         <section className="container rail">
-          <div className="rail-head">
+          <div className="rail-head" data-reveal>
             <div>
               <h2>Watch it the big way</h2>
               <p className="rail-sub">Premium formats for {featured.title} in {cityName}</p>
             </div>
           </div>
-          <div className="formats-grid">
+          <div className="formats-grid" data-reveal="stagger">
             {FORMATS.map((f) => (
-              <Link key={f.name} to={`/movies/${featured.slug}/tickets?format=${encodeURIComponent(f.name)}`} className="format-tile" style={{ '--tone': f.tone }}>
+              <Link key={f.name} to={`/movies/${featured.slug}/tickets?format=${encodeURIComponent(f.name)}`} className="format-tile" data-tilt="10" style={{ '--tone': f.tone }}>
                 <strong>{f.name}</strong>
                 <small>{f.line}</small>
                 <ChevronRight size={16} className="format-go" />
@@ -244,13 +248,13 @@ export default function Home() {
 
       {(!user || user.plan !== 'Premium') && (
         <section className="container rail">
-          <div className="premium-card">
+          <div className="premium-card" data-reveal>
             <div>
               <span className="pill pill-gold"><Sparkles size={13} /> CineVerse Premium</span>
               <h2>10% off every ticket. Zero convenience fee. Free popcorn.</h2>
               <p>₹299 a month — it pays for itself in one weekend.</p>
             </div>
-            <Link to={user ? '/profile' : '/register'} className="btn btn-gold btn-lg">Get Premium</Link>
+            <PixelButton to={user ? '/profile' : '/register'} variant="gold" className="btn-lg">Get Premium</PixelButton>
           </div>
         </section>
       )}

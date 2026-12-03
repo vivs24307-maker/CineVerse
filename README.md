@@ -77,6 +77,16 @@ one self-contained file (no server) that you can double-click, email or host any
   have started can't be booked, the admin dashboard now counts event & dining revenue, mobile header no longer
   overflows small phones.
 
+### Motion & interactions (`client/src/motion/`)
+- **Page curtain**: moving between sections, a pink and an ink blade sweep up, the next page's name flashes in huge
+  outlined letters, and the new page is revealed (booking steps stay instant).
+- **Cards that react to the cursor**: posters, event cards and tiles tilt in 3D toward the mouse, lift, glow with an
+  accent ring and a moving light glare. Posters reveal the synopsis and a "Book tickets" arrow on hover.
+- **Gliding tabs**: the category underline and every tab/filter pill slides to the new selection.
+- **Magnetic & pixel buttons**: main buttons lean toward the cursor; hero and premium buttons dissolve pixel by pixel.
+- **Scroll reveals, word-by-word headings, counting numbers**, a back-to-top button, and the header blurs while a
+  pop-up is open. All of it switches off for people who turn on "reduce motion".
+
 ---
 
 ## ✨ Features

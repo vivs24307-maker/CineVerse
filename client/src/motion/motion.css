@@ -1,0 +1,159 @@
+/* =====================================================================
+   Motion layer: page curtain, tilt cards, gallery hover, magnetic and
+   pixel buttons, gliding tab indicators, scroll reveals, kinetic words.
+   Only transform / opacity / clip-path animate, so it stays smooth.
+   Everything switches off under prefers-reduced-motion.
+   ===================================================================== */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-io: cubic-bezier(0.7, 0, 0.3, 1);
+  --ink: #0b0b0f;
+}
+
+/* ---------------------------------------------------------------- page curtain */
+.curtain { position: fixed; inset: 0; z-index: 900; overflow: hidden; pointer-events: all; }
+.curtain.is-out { pointer-events: none; }
+.curtain-blade { position: absolute; inset: 0; will-change: transform; }
+.curtain-blade-accent { background: linear-gradient(135deg, var(--accent), var(--violet)); }
+.curtain-blade-ink { background: var(--ink); display: grid; place-items: center; }
+.curtain-label {
+  font-family: var(--font-display); font-weight: 800; line-height: 0.9; letter-spacing: -0.05em;
+  font-size: clamp(3.2rem, 13vw, 11rem); white-space: nowrap; color: transparent; -webkit-text-stroke: 2px #f5f5f7;
+  will-change: transform, opacity;
+}
+.curtain-label.is-long { font-size: clamp(2.6rem, 9vw, 8rem); }
+.curtain-dot { color: var(--accent); -webkit-text-stroke: 0; }
+.curtain.is-in .curtain-blade-accent { animation: curtainUp 0.44s var(--ease-io) both; }
+.curtain.is-in .curtain-blade-ink { animation: curtainUp 0.44s var(--ease-io) 0.06s both; }
+.curtain.is-in .curtain-label { animation: curtainLabelIn 0.55s var(--ease-out) 0.18s both; }
+.curtain.is-out .curtain-blade-ink { animation: curtainAway 0.6s var(--ease-io) 0.1s both; }
+.curtain.is-out .curtain-blade-accent { animation: curtainAway 0.6s var(--ease-io) 0.18s both; }
+.curtain.is-out .curtain-label { animation: curtainLabelOut 0.38s var(--ease-io) both; }
+@keyframes curtainUp { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes curtainAway { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -100%, 0); } }
+@keyframes curtainLabelIn { from { transform: translate3d(0, 40%, 0) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes curtainLabelOut { from { transform: none; opacity: 1; } to { transform: translate3d(0, -30%, 0); opacity: 0; } }
+@media (max-width: 640px) { .curtain-label { -webkit-text-stroke-width: 1.5px; } }
+
+/* ---------------------------------------------------------------- tilt cards */
+[data-tilt] {
+  --rx: 0deg; --ry: 0deg; --gx: 50%; --gy: 50%;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.5s var(--ease-out), box-shadow 0.4s var(--ease-out);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+[data-tilt].is-tilting { transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translate3d(0, -6px, 0) scale(1.025); transition: transform 0.12s linear, box-shadow 0.4s var(--ease-out); }
+/* glare that follows the cursor */
+.tilt-glare { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.35s; background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%); mix-blend-mode: soft-light; }
+[data-tilt].is-tilting .tilt-glare { opacity: 1; }
+
+/* ---------------------------------------------------------------- gallery hover on posters */
+.movie-card:hover { transform: none; } /* the tilt handles the lift now */
+.movie-card-poster { transition: box-shadow 0.4s var(--ease-out); }
+.movie-card.is-tilting .movie-card-poster,
+.movie-card:focus-visible .movie-card-poster { box-shadow: 0 0 0 1.5px var(--accent), 0 22px 50px rgba(0, 0, 0, 0.55); }
+.movie-card-hover {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px;
+  color: #fff; background: linear-gradient(to top, rgba(8, 8, 11, 0.95) 0%, rgba(8, 8, 11, 0.6) 50%, rgba(8, 8, 11, 0) 100%);
+  opacity: 0; transition: opacity 0.4s var(--ease-out);
+}
+.movie-card-hover p { font-size: 0.78rem; line-height: 1.45; color: rgba(255, 255, 255, 0.82); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; translate: 0 14px; transition: translate 0.45s var(--ease-out); }
+.movie-card-hover .hover-cta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 0.85rem; translate: 0 14px; transition: translate 0.45s var(--ease-out) 0.04s; }
+.hover-go { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid rgba(255, 255, 255, 0.5); transition: background 0.3s, border-color 0.3s, rotate 0.35s var(--ease-out); }
+.movie-card:hover .movie-card-hover, .movie-card:focus-visible .movie-card-hover { opacity: 1; }
+.movie-card:hover .movie-card-hover p, .movie-card:hover .hover-cta { translate: 0 0; }
+.movie-card:hover .hover-go { background: var(--accent); border-color: var(--accent); rotate: -45deg; }
+.movie-card:hover .movie-card-rating { opacity: 0; }
+.movie-card-rating { transition: opacity 0.3s; }
+.movie-card-body h3 { transition: color 0.25s; }
+.movie-card:hover .movie-card-body h3 { color: var(--accent); }
+
+/* event cards: lift + accent ring + arrow */
+.ev-card.is-tilting { box-shadow: 0 0 0 1.5px var(--accent), 0 24px 54px rgba(0, 0, 0, 0.5); border-color: transparent; }
+.ev-card:hover { transform: none; }
+.ev-go { position: absolute; right: 12px; top: 54px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); opacity: 0; scale: 0.8; transition: opacity 0.3s, scale 0.35s var(--ease-out), rotate 0.35s var(--ease-out), background 0.3s; }
+.ev-card:hover .ev-go { opacity: 1; scale: 1; rotate: -45deg; background: var(--accent); }
+.ev-card h3 { transition: color 0.25s; }
+.ev-card:hover h3 { color: var(--accent); }
+
+/* explore + format tiles get the same tilt, with an icon that pops */
+.explore-tile:hover { transform: none; }
+.explore-tile svg { transition: transform 0.45s var(--ease-out); }
+.explore-tile.is-tilting svg { transform: translate3d(0, -3px, 30px) scale(1.18) rotate(-8deg); }
+.explore-tile.is-tilting { box-shadow: 0 22px 44px rgba(0, 0, 0, 0.35); }
+.format-tile:hover { transform: none; }
+
+/* ---------------------------------------------------------------- magnetic + pixel buttons */
+[data-magnetic] { transition: transform 0.45s var(--ease-out); }
+.px-btn {
+  --px-bg: var(--accent); --px-fg: #fff; --px-fill: #fff; --px-fg-h: var(--accent); --px-ring: transparent;
+  position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 13px 26px; border-radius: 12px; font-weight: 700; font-size: 1rem; white-space: nowrap;
+  color: var(--px-fg); background: var(--px-bg); box-shadow: inset 0 0 0 1.5px var(--px-ring), 0 8px 22px rgba(255, 61, 110, 0.28);
+}
+.px-btn.px-gold { --px-bg: linear-gradient(135deg, #f7d047, #e0a800); --px-fg: #1a1400; --px-fill: #120f08; --px-fg-h: #f7d047; box-shadow: 0 8px 22px rgba(245, 197, 24, 0.25); }
+.px-label { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; transition: color 0.25s 0.1s; }
+.px-grid { position: absolute; inset: -1px; z-index: 0; display: grid; grid-template-columns: repeat(16, 1fr); grid-template-rows: repeat(4, 1fr); pointer-events: none; }
+.px-grid i { background: var(--px-fill); scale: 0; transition: scale 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); transition-delay: calc(var(--d) * 0.3s); }
+@media (hover: hover) {
+  .px-btn:hover .px-grid i { scale: 1.08; }
+  .px-btn:hover .px-label { color: var(--px-fg-h); }
+}
+.px-btn:active { scale: 0.97; }
+
+/* ---------------------------------------------------------------- gliding tab indicators */
+.has-glider { position: relative; isolation: isolate; }
+.glider { position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; border-radius: 999px; background: var(--accent); box-shadow: 0 6px 18px rgba(255, 61, 110, 0.35); transition: transform 0.45s var(--ease-out), width 0.45s var(--ease-out), height 0.45s var(--ease-out), opacity 0.2s; }
+.seg > .glider { border-radius: 9px; background: var(--surface); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); }
+.has-glider > .active, .has-glider > [aria-selected="true"] { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+.tabs.has-glider > button.active, .event-type-tabs.has-glider > .active { color: #fff; }
+.event-type-tabs.has-glider > .chip.active .muted { color: rgba(255, 255, 255, 0.8); }
+/* category strip: a sliding gradient underline instead of a pill */
+.cat-strip > .glider { background: none; box-shadow: none; border-radius: 0; }
+.cat-strip > .glider::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: linear-gradient(90deg, var(--accent), var(--violet)); }
+.cat-strip.has-glider .cat-link.active::after { display: none; }
+.cat-link { transition: color 0.2s; }
+
+/* ---------------------------------------------------------------- scroll reveal */
+.reveal-ready [data-reveal]:not([data-reveal="stagger"]) { opacity: 0; transform: translate3d(0, 28px, 0); transition: opacity 0.7s var(--ease-out), transform 0.8s var(--ease-out); }
+.reveal-ready [data-reveal].revealed { opacity: 1; transform: none; }
+.reveal-ready [data-reveal="stagger"] > * { opacity: 0; transform: translate3d(0, 26px, 0); transition: opacity 0.6s var(--ease-out), transform 0.75s var(--ease-out); transition-delay: calc(var(--i, 0) * 70ms); }
+.reveal-ready [data-reveal="stagger"].revealed > * { opacity: 1; transform: none; }
+/* image curtain: the picture is uncovered top to bottom */
+.reveal-ready [data-reveal="clip"] { opacity: 1; transform: none; clip-path: inset(0 0 100% 0); transition: clip-path 1s var(--ease-out); }
+.reveal-ready [data-reveal="clip"].revealed { clip-path: inset(0 0 0 0); }
+
+/* ---------------------------------------------------------------- kinetic words */
+.kinetic-clip { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.08em; margin-bottom: -0.08em; }
+.kinetic-word { display: inline-block; animation: wordRise 0.7s var(--ease-out) both; }
+@keyframes wordRise { from { transform: translate3d(0, 110%, 0); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------------------------------------------------------------- header recedes behind pop-ups */
+.topbar, .bottom-nav { transition: filter 0.35s var(--ease-out), opacity 0.35s var(--ease-out), background 0.2s, box-shadow 0.2s, border-color 0.2s; }
+body.modal-open .topbar, body.modal-open .bottom-nav { filter: blur(2.5px); opacity: 0.55; pointer-events: none; }
+
+/* ---------------------------------------------------------------- back to top */
+.to-top {
+  position: fixed; right: max(20px, env(safe-area-inset-right, 0px)); bottom: 28px; z-index: 80; width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), var(--violet));
+  box-shadow: 0 12px 28px rgba(255, 61, 110, 0.35); opacity: 0; scale: 0.6; pointer-events: none;
+  transition: opacity 0.3s, scale 0.4s var(--ease-out), transform 0.45s var(--ease-out);
+}
+.to-top.show { opacity: 1; scale: 1; pointer-events: auto; }
+@media (max-width: 760px) { .to-top { bottom: 84px; right: 14px; width: 42px; height: 42px; } }
+
+/* ---------------------------------------------------------------- spotlight parallax */
+.spotlight-poster img { transition: transform 0.6s var(--ease-out); }
+.spotlight.is-tilting .spotlight-poster img { transform: perspective(900px) rotateY(calc(var(--ry) * -1.4 - 8deg)) rotateX(calc(var(--rx) * 1.2)) translate3d(0, -6px, 0); }
+.spotlight[data-tilt].is-tilting { transform: none; } /* the card itself stays put, only the poster and light move */
+.spotlight[data-tilt] { transform: none; }
+
+/* ---------------------------------------------------------------- reduced motion: everything off */
+@media (prefers-reduced-motion: reduce) {
+  .curtain { display: none; }
+  [data-tilt], [data-tilt].is-tilting, [data-magnetic] { transform: none !important; transition: none !important; }
+  .glider { transition: none; }
+  .kinetic-word { animation: none; }
+  .px-grid i { transition-duration: 0.01s; transition-delay: 0s; }
+}

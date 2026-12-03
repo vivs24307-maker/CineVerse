@@ -28,9 +28,9 @@ export default function Cinemas() {
         </div>
       </div>
       {shown.length === 0 ? <Empty title="No cinemas found" /> : (
-        <div className="cinema-grid">
+        <div className="cinema-grid" data-reveal="stagger">
           {shown.map((t) => (
-            <Link key={t.id} to={`/cinemas/${t.id}`} className="card cinema-card">
+            <Link key={t.id} to={`/cinemas/${t.id}`} className="card cinema-card" data-tilt="5">
               <div className="cinema-logo" style={{ background: BRAND_COLORS[t.brand] || '#888' }}>{t.brand[0]}</div>
               <div>
                 <strong>{t.name}</strong>

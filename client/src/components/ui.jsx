@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { certClass, compact, fmtDate, titleCard } from '../utils.js';
 import SaveButton from './SaveButton.jsx';
+import { ArrowRight } from 'lucide-react';
 
 export function Loader({ label = 'Loading…' }) {
   return (
@@ -57,9 +58,17 @@ export function MovieCard({ movie, rank }) {
   const votes = movie.votes || 0;
   const soon = movie.status === 'coming_soon';
   const card = (
-    <Link to={`/movies/${movie.slug}`} className="movie-card">
+    <Link to={`/movies/${movie.slug}`} className="movie-card" data-tilt="10">
       <div className="movie-card-poster">
         <Poster src={movie.poster_url} alt={movie.title} />
+        <span className="tilt-glare" aria-hidden="true" />
+        <div className="movie-card-hover" aria-hidden="true">
+          {movie.description && <p>{movie.description}</p>}
+          <span className="hover-cta">
+            <span>{soon ? 'See details' : 'Book tickets'}</span>
+            <span className="hover-go"><ArrowRight size={16} /></span>
+          </span>
+        </div>
         <div className="movie-card-tags">
           {movie.featured && <span className="movie-card-tag hot">Headline</span>}
           {movie.has_3d && <span className="movie-card-tag">3D</span>}

@@ -14,6 +14,7 @@ import { useCity } from '../context/CityContext.jsx';
 import { Empty, ErrorBox, useAsync } from '../components/ui.jsx';
 import { SectionSkeleton } from '../components/Skeleton.jsx';
 import EventCard from '../components/EventCard.jsx';
+import KineticText from '../motion/KineticText.jsx';
 
 export const EVENT_TYPES = [
   { id: 'all', label: 'All', icon: Sparkles },
@@ -56,7 +57,7 @@ export default function Events() {
       <div className="page-head">
         <div>
           <span className="eyebrow"><Sparkles size={14} /> Going out</span>
-          <h1>{type === 'all' ? 'Things to do' : EVENT_TYPES.find((t) => t.id === type)?.label || 'Events'} in {city?.name || 'your city'}</h1>
+          <KineticText text={`${type === 'all' ? 'Things to do' : EVENT_TYPES.find((t) => t.id === type)?.label || 'Events'} in ${city?.name || 'your city'}`} />
           <p className="muted">Concerts, stand-up, sport, theatre and tables worth booking.</p>
         </div>
         <select
@@ -115,7 +116,7 @@ export default function Events() {
           </button>
         </Empty>
       ) : (
-        <div className="ev-grid">
+        <div className="ev-grid" data-reveal="stagger" key={`${type}-${sort}`}>
           {events.map((ev) => <EventCard key={ev.id} ev={ev} />)}
         </div>
       )}

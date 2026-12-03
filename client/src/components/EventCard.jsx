@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { MapPin } from 'lucide-react';
+import { ArrowRight, MapPin } from 'lucide-react';
 import { Poster } from './ui.jsx';
 import SaveButton from './SaveButton.jsx';
 import { EVENT_STYLE, eventArt, fmtTime, inr, parseLocal } from '../utils.js';
@@ -9,7 +9,7 @@ export default function EventCard({ ev, wide = false }) {
   const d = parseLocal(ev.starts_at);
   const style = EVENT_STYLE[ev.type] || EVENT_STYLE.activity;
   return (
-    <Link to={`/events/${ev.slug}`} className={`ev-card ${wide ? 'wide' : ''}`}>
+    <Link to={`/events/${ev.slug}`} className={`ev-card ${wide ? 'wide' : ''}`} data-tilt="7">
       <div className="ev-media">
         <Poster src={ev.poster_url} alt={ev.title} fallback={eventArt(ev.title, ev.type)} />
         <div className="ev-date" aria-label={d.toDateString()}>
@@ -20,6 +20,8 @@ export default function EventCard({ ev, wide = false }) {
         <span className="ev-type" style={{ '--type': style.from }}>{style.label}</span>
         {ev.featured && <span className="ev-hot">🔥 Selling fast</span>}
         <SaveButton kind="event" id={ev.id} title={ev.title} />
+        <span className="ev-go" aria-hidden="true"><ArrowRight size={16} /></span>
+        <span className="tilt-glare" aria-hidden="true" />
       </div>
       <div className="ev-body">
         <h3 title={ev.title}>{ev.title}</h3>

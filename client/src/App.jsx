@@ -1,5 +1,8 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
+import { useCurtainLocation } from './motion/PageCurtain.jsx';
+import { useSiteEffects } from './motion/effects.js';
+import BackToTop from './motion/BackToTop.jsx';
 import Navbar from './components/Navbar.jsx';
 import BottomNav from './components/BottomNav.jsx';
 import Footer from './components/Footer.jsx';
@@ -51,25 +54,27 @@ function RequireAuth({ children, admin = false }) {
   return children;
 }
 
-function ScrollToTop() {
-  const { pathname } = useLocation();
+function ScrollToTop({ pathname }) {
   // Braces matter: newer browsers return a Promise from scrollTo, which React would treat as a cleanup
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return null;
 }
 
 export default function App() {
-  const { pathname } = useLocation();
+  useSiteEffects();
+  // Section changes play the curtain; the page underneath only swaps once the screen is covered
+  const { location: shownLocation, curtain } = useCurtainLocation();
+  const { pathname } = shownLocation;
   // The seat map gets a focused, distraction-free layout like real booking apps
   const focused = pathname.startsWith('/shows/');
 
   return (
     <>
       <a href="#main" className="skip-link">Skip to content</a>
-      <ScrollToTop />
+      <ScrollToTop pathname={pathname} />
       {!focused && <Navbar />}
       <main id="main" className={focused ? 'main-focused' : 'main'}>
-        <Routes>
+        <Routes location={shownLocation}>
           <Route path="/" element={<Home />} />
           <Route path="/movies" element={<Movies />} />
           <Route path="/movies/:id" element={<MovieDetail />} />
@@ -95,6 +100,8 @@ export default function App() {
       {!focused && <Footer />}
       <BottomNav />
       <CityModal />
+      {!focused && <BackToTop />}
+      {curtain}
     </>
   );
 }

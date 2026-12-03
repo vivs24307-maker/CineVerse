@@ -18,9 +18,9 @@ export default function Offers() {
     <div className="container section">
       <h2>Offers & coupons</h2>
       <p className="muted">Apply these at checkout. One coupon per booking. Premium discount stacks with coupons!</p>
-      <div className="offers-grid">
+      <div className="offers-grid" data-reveal="stagger">
         {q.data.coupons.map((c) => (
-          <div key={c.code} className="card offer-big">
+          <div key={c.code} className="card offer-big" data-tilt="6">
             <div className="offer-amount">{c.type === 'PERCENT' ? `${c.value}% OFF` : `${inr(c.value)} OFF`}</div>
             <p>{c.description}</p>
             <p className="muted small">

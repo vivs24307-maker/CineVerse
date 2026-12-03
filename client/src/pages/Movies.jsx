@@ -72,7 +72,7 @@ export default function Movies() {
         {list.loading ? <Loader /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.data.movies.length === 0 ? (
           <Empty title="No movies match your filters">Try removing a filter or searching for something else.</Empty>
         ) : (
-          <div className="movie-grid">
+          <div className="movie-grid" data-reveal="stagger" key={`${status}-${genre}-${language}-${q}-${sort}`}>
             {list.data.movies.map((m) => <MovieCard key={m.id} movie={m} />)}
           </div>
         )}
