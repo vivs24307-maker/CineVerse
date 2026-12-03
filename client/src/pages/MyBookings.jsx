@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { Empty, ErrorBox, Loader, Poster, useAsync } from '../components/ui.jsx';
-import { fmtDate, fmtTime, inr, parseLocal } from '../utils.js';
+import { eventArt, fmtDate, fmtTime, inr, parseLocal } from '../utils.js';
 
 export default function MyBookings() {
   const [params, setParams] = useSearchParams();
@@ -68,10 +68,10 @@ export default function MyBookings() {
           <div className="booking-list">
             {eventBookings.map((eb) => (
               <div key={eb.id} className={`card booking-card ${eb.status === 'CANCELLED' ? 'is-cancelled' : ''}`}>
-                <Poster src={eb.poster_url} alt={eb.event_title} />
+                <Link to={`/passes/${eb.code}`} className="booking-card-img"><Poster src={eb.poster_url} alt={eb.event_title} fallback={eventArt(eb.event_title, eb.event_type)} /></Link>
                 <div className="booking-info">
                   <div className="row between">
-                    <h3>{eb.event_title}</h3>
+                    <h3><Link to={`/passes/${eb.code}`}>{eb.event_title}</Link></h3>
                     <span className={`status status-${eb.status.toLowerCase()}`}>{eb.status}</span>
                   </div>
                   <p className="small">

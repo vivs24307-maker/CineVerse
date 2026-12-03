@@ -439,3 +439,92 @@ test('seat holds and bookings are rate limited per user', async () => {
     Object.assign(config.rateLimits, saved);
   }
 });
+
+test('universal search finds films, people, events and cinemas', async () => {
+  const res = await request(app).get('/api/search?q=ranbir&city=mumbai');
+  assert.equal(res.status, 200);
+  assert.ok(res.body.movies.some((m) => m.title.startsWith('Ramayana')));
+  assert.ok(res.body.people.some((p) => p.name === 'Ranbir Kapoor' && p.movies.length >= 2));
+
+  const ev = await request(app).get('/api/search?q=comedy&city=mumbai');
+  assert.ok(ev.body.events.length > 0);
+  assert.ok(ev.body.events.every((e) => e.city_name === 'Mumbai'));
+
+  const short = await request(app).get('/api/search?q=a');
+  assert.deepEqual(short.body.movies, []);
+});
+
+test('top 10 trending list puts the headline film first', async () => {
+  const res = await request(app).get('/api/trending?city=mumbai');
+  assert.equal(res.status, 200);
+  assert.ok(res.body.movies.length > 0 && res.body.movies.length <= 10);
+  assert.equal(res.body.movies[0].featured, true);
+});
+
+test('saved items can be added, listed and removed', async () => {
+  const unauth = await request(app).post('/api/saved').send({ kind: 'movie', id: 1 });
+  assert.equal(unauth.status, 401);
+
+  const user = request.agent(app);
+  await user.post('/api/auth/register').send({ name: 'Saver', email: 'saver@test.com', password: 'savesave1' });
+  const ev = (await request(app).get('/api/events?city=mumbai')).body.events[0];
+
+  assert.equal((await user.post('/api/saved').send({ kind: 'movie', id: 1 })).status, 201);
+  assert.equal((await user.post('/api/saved').send({ kind: 'movie', id: 1 })).status, 201); // idempotent
+  assert.equal((await user.post('/api/saved').send({ kind: 'event', id: ev.id })).status, 201);
+  assert.equal((await user.post('/api/saved').send({ kind: 'movie', id: 99999 })).status, 404);
+  assert.equal((await user.post('/api/saved').send({ kind: 'cat', id: 1 })).status, 400);
+
+  const list = await user.get('/api/saved');
+  assert.equal(list.body.movies.length, 1);
+  assert.equal(list.body.events.length, 1);
+  assert.ok(list.body.keys.includes('movie:1'));
+
+  const count = await user.get('/api/saved/count/movie/1');
+  assert.deepEqual(count.body, { count: 1, saved: true });
+
+  await user.delete('/api/saved/movie/1');
+  assert.equal((await user.get('/api/saved')).body.movies.length, 0);
+});
+
+test('event passes: listing hides past events, booking a past event is refused, pass readable by code', async () => {
+  const user = request.agent(app);
+  await user.post('/api/auth/register').send({ name: 'Eve', email: 'eve@test.com', password: 'eventpass1' });
+  const ev = (await request(app).get('/api/events?city=mumbai')).body.events[0];
+  const detail = (await request(app).get(`/api/events/${ev.slug}`)).body.event;
+  const tier = detail.tiers.find((t) => t.remaining > 0);
+
+  const booked = await user.post('/api/events/bookings').send({ eventId: ev.id, tierId: tier.id, quantity: 2, paymentMethod: 'UPI' });
+  assert.equal(booked.status, 201);
+  const pass = await user.get(`/api/events/bookings/${booked.body.booking.code}`);
+  assert.equal(pass.status, 200);
+  assert.equal(pass.body.booking.quantity, 2);
+  assert.ok(pass.body.booking.venue_address !== undefined);
+  assert.equal((await request(app).get(`/api/events/bookings/${booked.body.booking.code}`)).status, 401);
+
+  // Move a different event into the past: it disappears from listings and cannot be booked
+  const other = (await request(app).get('/api/events?city=mumbai')).body.events.find((e) => e.id !== ev.id);
+  db.prepare("UPDATE events SET starts_at = '2020-01-01T10:00' WHERE id = ?").run(other.id);
+  const after = (await request(app).get('/api/events?city=mumbai')).body.events;
+  assert.ok(!after.some((e) => e.id === other.id));
+  const otherTier = db.prepare('SELECT id FROM event_tiers WHERE event_id = ?').get(other.id);
+  const late = await user.post('/api/events/bookings').send({ eventId: other.id, tierId: otherTier.id, quantity: 1, paymentMethod: 'UPI' });
+  assert.equal(late.status, 400);
+
+  // ...and the hourly job brings an unbooked past event back to its next date
+  const { rollEventsForward } = await import('../src/seed.js');
+  assert.ok(rollEventsForward(db) >= 1);
+  const moved = db.prepare('SELECT starts_at FROM events WHERE id = ?').get(other.id).starts_at;
+  assert.ok(new Date(moved) > new Date(), `expected a future date, got ${moved}`);
+});
+
+test('admin stats include event and dining revenue', async () => {
+  const adminAgent = request.agent(app);
+  await adminAgent.post('/api/auth/login').send({ email: 'admin@cineverse.com', password: 'admin123' });
+  const stats = await adminAgent.get('/api/admin/stats');
+  assert.equal(stats.status, 200);
+  assert.ok(stats.body.totals.eventBookings >= 1, 'an event pass was booked earlier in this run');
+  assert.ok(stats.body.totals.eventRevenue > 0);
+  assert.equal(stats.body.totals.allRevenue, Math.round((stats.body.totals.revenue + stats.body.totals.eventRevenue) * 100) / 100);
+  assert.ok(Array.isArray(stats.body.byEvent) && stats.body.byEvent.length >= 1);
+});

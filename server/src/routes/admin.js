@@ -21,7 +21,16 @@ router.get('/stats', (_req, res) => {
            COALESCE(SUM(json_array_length(seats)), 0) AS tickets
     FROM bookings WHERE status = 'CONFIRMED'`);
   const users = one('SELECT COUNT(*) AS n, SUM(plan = \'Premium\') AS premium FROM users');
-  const cancelled = one("SELECT COUNT(*) AS n FROM bookings WHERE status = 'CANCELLED'").n;
+  const cancelled = one("SELECT COUNT(*) AS n FROM bookings WHERE status = 'CANCELLED'").n
+    + one("SELECT COUNT(*) AS n FROM event_bookings WHERE status = 'CANCELLED'").n;
+  // Events & dining are a separate product line; report them next to the cinema numbers
+  const events = one(`
+    SELECT COUNT(*) AS bookings, COALESCE(SUM(total), 0) AS revenue, COALESCE(SUM(quantity), 0) AS passes
+    FROM event_bookings WHERE status = 'CONFIRMED'`);
+  const byEvent = db.prepare(`
+    SELECT e.title, COUNT(b.id) AS bookings, COALESCE(SUM(b.total), 0) AS revenue
+    FROM event_bookings b JOIN events e ON e.id = b.event_id
+    WHERE b.status = 'CONFIRMED' GROUP BY e.id ORDER BY revenue DESC LIMIT 6`).all();
 
   const byMovie = db.prepare(`
     SELECT m.title, COUNT(b.id) AS bookings, COALESCE(SUM(b.total), 0) AS revenue
@@ -40,8 +49,12 @@ router.get('/stats', (_req, res) => {
     GROUP BY day ORDER BY day`).all();
 
   res.json({
-    totals: { ...totals, users: users.n, premiumUsers: users.premium ?? 0, cancelled },
-    byMovie, byCity, daily,
+    totals: {
+      ...totals, users: users.n, premiumUsers: users.premium ?? 0, cancelled,
+      eventBookings: events.bookings, eventRevenue: events.revenue, eventPasses: events.passes,
+      allRevenue: Math.round((totals.revenue + events.revenue) * 100) / 100,
+    },
+    byMovie, byCity, daily, byEvent,
   });
 });
 

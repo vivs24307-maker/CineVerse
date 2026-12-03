@@ -154,9 +154,32 @@ function localFutureDateTime(daysAhead, timeStr) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${timeStr}`;
 }
 
+/**
+ * Events are seeded with dates relative to "now", so after a few days they would all be in the past.
+ * Move every past event that nobody booked forward by whole weeks (same weekday and time).
+ * Events with bookings are left alone so people's passes keep their real date.
+ */
+export function rollEventsForward(db) {
+  const now = new Date();
+  const stale = db.prepare(`
+    SELECT id, starts_at FROM events e
+    WHERE e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(localFutureDateTime(0, '00:00'));
+  const upd = db.prepare('UPDATE events SET starts_at = ? WHERE id = ?');
+  const pad = (n) => String(n).padStart(2, '0');
+  db.transaction(() => {
+    for (const ev of stale) {
+      const [d, t] = ev.starts_at.split('T');
+      const [y, m, day] = d.split('-').map(Number);
+      const date = new Date(y, m - 1, day);
+      while (date <= now) date.setDate(date.getDate() + 7);
+      upd.run(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${t}`, ev.id);
+    }
+  })();
+  return stale.length;
+}
+
+/** Seeds events and venues. Re-running only adds the ones a database does not have yet (matched by slug). */
 export function ensureEventsSeeded(db) {
-  const count = db.prepare('SELECT COUNT(*) AS n FROM events').get().n;
-  if (count > 0) return;
   const cities = db.prepare('SELECT id, slug FROM cities').all();
   if (!cities.length) return;
   const cityBySlug = Object.fromEntries(cities.map((c) => [c.slug, c.id]));
@@ -187,7 +210,9 @@ export function ensureEventsSeeded(db) {
       VALUES (?, ?, ?, ?, ?, ?)
     `);
 
+    const knownSlugs = new Set(db.prepare('SELECT slug FROM events').all().map((r) => r.slug));
     for (const ev of eventsData.events) {
+      if (knownSlugs.has(slugify(ev.title))) continue;
       const cityId = cityBySlug[ev.city];
       const venueId = venueIds[ev.venue];
       if (!cityId || !venueId) continue;

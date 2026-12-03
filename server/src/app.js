@@ -14,6 +14,7 @@ import showRoutes from './routes/shows.js';
 import bookingRoutes from './routes/bookings.js';
 import adminRoutes from './routes/admin.js';
 import eventRoutes from './routes/events.js';
+import discoverRoutes from './routes/discover.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,6 +36,7 @@ export function createApp() {
   app.use('/api/bookings', bookingRoutes);
   app.use('/api/events', eventRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api', discoverRoutes);
   app.use('/api', catalogRoutes);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found' }));

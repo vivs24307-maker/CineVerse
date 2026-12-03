@@ -24,18 +24,19 @@ function Overview() {
   const q = useAsync(() => api.get('/admin/stats'), []);
   if (q.loading) return <Loader />;
   if (q.error) return <ErrorBox error={q.error} onRetry={q.reload} />;
-  const { totals, byMovie, byCity, daily } = q.data;
+  const { totals, byMovie, byCity, daily, byEvent } = q.data;
   return (
     <>
       <div className="stat-grid">
-        <div className="stat"><small>Revenue</small><strong>{inr(totals.revenue)}</strong></div>
-        <div className="stat"><small>Bookings</small><strong>{totals.bookings}</strong></div>
-        <div className="stat"><small>Tickets sold</small><strong>{totals.tickets}</strong></div>
+        <div className="stat"><small>Total revenue</small><strong>{inr(totals.allRevenue ?? totals.revenue)}</strong><span className="muted small">{inr(totals.revenue)} cinema · {inr(totals.eventRevenue || 0)} events</span></div>
+        <div className="stat"><small>Movie bookings</small><strong>{totals.bookings}</strong><span className="muted small">{totals.tickets} tickets</span></div>
+        <div className="stat"><small>Event & dining passes</small><strong>{totals.eventBookings || 0}</strong><span className="muted small">{totals.eventPasses || 0} guests</span></div>
         <div className="stat"><small>Users</small><strong>{totals.users}</strong><span className="muted small">{totals.premiumUsers} premium</span></div>
         <div className="stat"><small>Cancellations</small><strong>{totals.cancelled}</strong></div>
       </div>
       <div className="admin-charts">
         <div className="card"><h4>Revenue by movie</h4><Bars rows={byMovie} label="title" value="revenue" format={inr} /></div>
+        <div className="card"><h4>Revenue by event</h4><Bars rows={byEvent || []} label="title" value="revenue" format={inr} /></div>
         <div className="card"><h4>Revenue by city</h4><Bars rows={byCity} label="city" value="revenue" format={inr} /></div>
         <div className="card"><h4>Bookings per day (last 14 days)</h4><Bars rows={daily} label="day" value="bookings" /></div>
       </div>

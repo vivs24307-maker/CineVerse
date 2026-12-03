@@ -5,7 +5,9 @@ import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { CityProvider } from './context/CityContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
+import { SavedProvider } from './context/SavedContext.jsx';
 import './styles.css';
+import './design.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -13,7 +15,9 @@ createRoot(document.getElementById('root')).render(
       <ToastProvider>
         <AuthProvider>
           <CityProvider>
+            <SavedProvider>
             <App />
+            </SavedProvider>
           </CityProvider>
         </AuthProvider>
       </ToastProvider>

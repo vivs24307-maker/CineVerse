@@ -7,15 +7,13 @@ import {
   Theater,
   UtensilsCrossed,
   Compass,
-  Calendar,
-  MapPin,
   Search,
 } from 'lucide-react';
 import { api, qs } from '../api.js';
 import { useCity } from '../context/CityContext.jsx';
-import { Empty, ErrorBox, Poster, useAsync } from '../components/ui.jsx';
+import { Empty, ErrorBox, useAsync } from '../components/ui.jsx';
 import { SectionSkeleton } from '../components/Skeleton.jsx';
-import { fmtDate, fmtTime, inr } from '../utils.js';
+import EventCard from '../components/EventCard.jsx';
 
 export const EVENT_TYPES = [
   { id: 'all', label: 'All', icon: Sparkles },
@@ -55,10 +53,11 @@ export default function Events() {
 
   return (
     <div className="container section">
-      <div className="section-head">
+      <div className="page-head">
         <div>
-          <span className="pill pill-gold" style={{ marginBottom: 8 }}>District · Going Out</span>
-          <h2>Events, Comedy & Dining in {city?.name || 'your city'}</h2>
+          <span className="eyebrow"><Sparkles size={14} /> Going out</span>
+          <h1>{type === 'all' ? 'Things to do' : EVENT_TYPES.find((t) => t.id === type)?.label || 'Events'} in {city?.name || 'your city'}</h1>
+          <p className="muted">Concerts, stand-up, sport, theatre and tables worth booking.</p>
         </div>
         <select
           value={sort}
@@ -83,7 +82,7 @@ export default function Events() {
                 key={id}
                 role="tab"
                 aria-selected={type === id}
-                className={`chip ${type === id ? 'active' : ''}`}
+                className={`chip chip-icon ${type === id ? 'active' : ''}`}
                 onClick={() => setParam('type', id)}
               >
                 <Icon size={15} />
@@ -116,32 +115,8 @@ export default function Events() {
           </button>
         </Empty>
       ) : (
-        <div className="event-grid">
-          {events.map((ev) => (
-            <Link key={ev.id} to={`/events/${ev.slug}`} className="card event-card">
-              <div className="event-card-media">
-                <Poster src={ev.poster_url} alt={ev.title} />
-                <span className="event-type-badge">{ev.type}</span>
-                {ev.featured && <span className="event-featured-badge">Featured</span>}
-              </div>
-              <div className="event-card-body">
-                <div className="event-date-line">
-                  <Calendar size={13} />
-                  <span>{fmtDate(ev.starts_at)} · {fmtTime(ev.starts_at)}</span>
-                </div>
-                <h3>{ev.title}</h3>
-                {ev.artist_or_host && <p className="muted small">{ev.artist_or_host}</p>}
-                <div className="event-venue-line">
-                  <MapPin size={13} />
-                  <span>{ev.venue_name}{ev.venue_area ? `, ${ev.venue_area}` : ''}</span>
-                </div>
-                <div className="event-card-footer">
-                  <span className="pill">{ev.category}</span>
-                  <strong>From {inr(ev.price_min)}</strong>
-                </div>
-              </div>
-            </Link>
-          ))}
+        <div className="ev-grid">
+          {events.map((ev) => <EventCard key={ev.id} ev={ev} />)}
         </div>
       )}
     </div>

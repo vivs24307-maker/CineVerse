@@ -23,6 +23,8 @@ import Profile from './pages/Profile.jsx';
 import Offers from './pages/Offers.jsx';
 import Admin from './pages/Admin.jsx';
 import NotFound from './pages/NotFound.jsx';
+import Saved from './pages/Saved.jsx';
+import EventTicket from './pages/EventTicket.jsx';
 
 // three.js is big, so the 3D hall is only downloaded when someone actually opens a seat map
 const SeatExperience = lazy(() => import('./pages/SeatExperience.jsx'));
@@ -84,6 +86,8 @@ export default function App() {
           <Route path="/bookings" element={<RequireAuth><MyBookings /></RequireAuth>} />
           <Route path="/bookings/:code" element={<RequireAuth><Ticket /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+          <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
+          <Route path="/passes/:code" element={<RequireAuth><EventTicket /></RequireAuth>} />
           <Route path="/admin" element={<RequireAuth admin><Admin /></RequireAuth>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

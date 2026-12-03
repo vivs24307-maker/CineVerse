@@ -7,7 +7,7 @@ import { bookingLimiter } from '../middleware/rateLimit.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { eventQuote } from '../lib/pricing.js';
 import { toInt } from '../lib/validate.js';
-import { parseLocal } from '../lib/time.js';
+import { parseLocal, toLocalDateTime } from '../lib/time.js';
 
 const router = Router();
 const PAYMENT_METHODS = ['UPI', 'CARD', 'NETBANKING', 'WALLET'];
@@ -39,9 +39,9 @@ const EVENT_SELECT = `
 const EVENT_BOOKING_SELECT = `
   SELECT eb.*,
          e.title AS event_title, e.slug AS event_slug, e.type AS event_type,
-         e.category AS event_category, e.starts_at, e.poster_url,
+         e.category AS event_category, e.starts_at, e.poster_url, e.duration_min, e.age_limit, e.artist_or_host,
          et.name AS tier_name, et.price AS tier_price,
-         v.name AS venue_name, v.area AS venue_area, c.name AS city_name
+         v.name AS venue_name, v.area AS venue_area, v.address AS venue_address, c.name AS city_name
   FROM event_bookings eb
   JOIN events e ON e.id = eb.event_id
   JOIN event_tiers et ON et.id = eb.tier_id
@@ -53,8 +53,8 @@ const EVENT_BOOKING_SELECT = `
 
 router.get('/', (req, res) => {
   const { type = 'all', city, q, sort = 'popular' } = req.query;
-  const where = ["e.status != 'archived'"];
-  const params = {};
+  const where = ["e.status != 'archived'", 'e.starts_at >= @now'];
+  const params = { now: toLocalDateTime() };
 
   let cityId = null;
   if (city) {
@@ -84,10 +84,10 @@ router.get('/', (req, res) => {
 
   const rows = db.prepare(`${EVENT_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order}`).all(params);
 
-  const countWhere = cityId ? "status != 'archived' AND city_id = ?" : "status != 'archived'";
+  const countWhere = cityId ? "status != 'archived' AND starts_at >= ? AND city_id = ?" : "status != 'archived' AND starts_at >= ?";
   const countRows = db
     .prepare(`SELECT type, COUNT(*) AS n FROM events WHERE ${countWhere} GROUP BY type`)
-    .all(...(cityId ? [cityId] : []));
+    .all(...(cityId ? [params.now, cityId] : [params.now]));
   const countsByType = Object.fromEntries(countRows.map((r) => [r.type, r.n]));
 
   res.json({ events: rows.map(formatEventRow), countsByType });
@@ -126,6 +126,7 @@ router.post('/bookings/preview', requireAuth, (req, res) => {
 
 router.post('/bookings', requireAuth, bookingLimiter, (req, res) => {
   const { event, tier } = loadEventAndTier(req.body);
+  if (parseLocal(event.starts_at) < new Date()) throw badRequest('This event has already started');
   const method = String(req.body.paymentMethod || '').toUpperCase();
   if (!PAYMENT_METHODS.includes(method)) throw badRequest('Please choose a payment method');
 
@@ -160,6 +161,16 @@ router.post('/bookings', requireAuth, bookingLimiter, (req, res) => {
 
   const booking = db.prepare(`${EVENT_BOOKING_SELECT} WHERE eb.id = ?`).get(bookingId);
   res.status(201).json({ booking, perks: q.perks });
+});
+
+/** One event pass (for the e-ticket page). */
+router.get('/bookings/:code', requireAuth, (req, res) => {
+  const booking = db
+    .prepare(`${EVENT_BOOKING_SELECT} WHERE eb.code = ?`)
+    .get(String(req.params.code).toUpperCase());
+  if (!booking) throw notFound('Event booking not found');
+  if (booking.user_id !== req.user.id && req.user.role !== 'admin') throw forbidden();
+  res.json({ booking });
 });
 
 router.post('/bookings/:code/cancel', requireAuth, (req, res) => {

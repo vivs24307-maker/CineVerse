@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { certClass, titleCard } from '../utils.js';
+import { certClass, compact, fmtDate, titleCard } from '../utils.js';
+import SaveButton from './SaveButton.jsx';
 
 export function Loader({ label = 'Loading…' }) {
   return (
@@ -31,8 +32,8 @@ export function ErrorBox({ error, onRetry }) {
   );
 }
 
-export function Poster({ src, alt, className = '' }) {
-  const fallback = titleCard(alt);
+export function Poster({ src, alt, className = '', fallback: fallbackSrc }) {
+  const fallback = fallbackSrc || titleCard(alt);
   const [url, setUrl] = useState(src || fallback);
   useEffect(() => { setUrl(src || fallback); }, [src, fallback]);
   return <img className={className} src={url} alt={alt} loading="lazy" onError={() => setUrl(fallback)} />;
@@ -51,25 +52,37 @@ export function RatingBadge({ rating, votes }) {
   );
 }
 
-export function MovieCard({ movie }) {
+/** Poster card. `rank` turns it into a "Top 10" card with a big number beside it. */
+export function MovieCard({ movie, rank }) {
   const votes = movie.votes || 0;
   const soon = movie.status === 'coming_soon';
-  return (
+  const card = (
     <Link to={`/movies/${movie.slug}`} className="movie-card">
       <div className="movie-card-poster">
         <Poster src={movie.poster_url} alt={movie.title} />
-        {movie.has_3d && <span className="movie-card-tag">3D</span>}
+        <div className="movie-card-tags">
+          {movie.featured && <span className="movie-card-tag hot">Headline</span>}
+          {movie.has_3d && <span className="movie-card-tag">3D</span>}
+        </div>
+        <SaveButton kind="movie" id={movie.id} title={movie.title} />
         <div className="movie-card-rating">
           {movie.rating
-            ? <><span className="star">★</span> {movie.rating}/10 <span className="muted">{votes} vote{votes === 1 ? '' : 's'}</span></>
-            : <span>{soon ? 'Coming soon' : 'New · Be the first to rate'}</span>}
+            ? <><span className="star">★</span> {movie.rating}/10 <span className="muted">{compact(votes)} vote{votes === 1 ? '' : 's'}</span></>
+            : <span>{soon ? `Releasing ${movie.release_date ? fmtDate(movie.release_date, { day: 'numeric', month: 'short' }) : 'soon'}` : 'New · be the first to rate'}</span>}
         </div>
       </div>
       <div className="movie-card-body">
         <h3 title={movie.title}>{movie.title}</h3>
-        <p className="muted">{movie.genres.join(' / ')}</p>
+        <p className="muted">{movie.certificate} · {movie.genres.slice(0, 2).join(' / ')}</p>
       </div>
     </Link>
+  );
+  if (!rank) return card;
+  return (
+    <div className="rank-card">
+      <span className="rank-num" aria-hidden="true">{rank}</span>
+      {card}
+    </div>
   );
 }
 

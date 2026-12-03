@@ -5,6 +5,8 @@ import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { Cert, ErrorBox, Loader, Modal, Poster, useAsync } from '../components/ui.jsx';
 import { fmtDate, fmtDuration, fmtTime, inr, parseLocal } from '../utils.js';
+import { CalendarPlus, Share2 } from 'lucide-react';
+import { downloadIcs, shareOrCopy } from '../lib/calendar.js';
 
 export function canCancel(b) {
   return b.status === 'CONFIRMED' && parseLocal(b.starts_at) - Date.now() > 2 * 36e5;
@@ -46,6 +48,7 @@ export function CancelModal({ booking, open, onClose, onDone }) {
 export default function Ticket() {
   const { code } = useParams();
   const { state } = useLocation();
+  const toast = useToast();
   const q = useAsync(() => api.get(`/bookings/${code}`), [code]);
   const [cancelOpen, setCancelOpen] = useState(false);
 
@@ -105,7 +108,17 @@ export default function Ticket() {
         </dl>
       </div>
 
-      <div className="row gap-sm center-row">
+      <div className="ticket-actions">
+        {!cancelled && (
+          <button className="btn btn-ghost" onClick={() => downloadIcs({
+            uid: b.code, title: `${b.movie_title} (${b.format})`, startsAt: b.starts_at, durationMin: b.duration_min + 15,
+            location: `${b.theatre_name}, ${b.theatre_address}`, description: `Seats ${b.seats.map((s) => s.id).join(', ')} · ${b.screen_name} · Booking ${b.code}`,
+          })}><CalendarPlus size={17} /> Add to calendar</button>
+        )}
+        <button className="btn btn-ghost" onClick={async () => {
+          const r = await shareOrCopy({ title: b.movie_title, text: `${b.movie_title} · ${fmtDate(b.starts_at)} ${fmtTime(b.starts_at)} at ${b.theatre_name} · seats ${b.seats.map((s) => s.id).join(', ')}` });
+          if (r === 'copied') toast('Details copied — paste them to your friends', 'success');
+        }}><Share2 size={17} /> Share</button>
         <button className="btn btn-ghost" onClick={() => window.print()}>🖨️ Print / Save PDF</button>
         {canCancel(b) && <button className="btn btn-ghost danger-text" onClick={() => setCancelOpen(true)}>Cancel booking</button>}
         <Link to="/movies" className="btn btn-primary">Book another movie</Link>

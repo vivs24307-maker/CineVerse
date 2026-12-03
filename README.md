@@ -58,6 +58,27 @@ one self-contained file (no server) that you can double-click, email or host any
 
 ---
 
+## 🌃 v3: going-out app look & feel
+
+- **New design system** (`client/src/design.css`): Bricolage Grotesque headlines with Inter text, a near-black
+  "night out" palette with a pink-red accent and violet glow, and a matching warm light theme.
+- **Top bar like a going-out app**: city switcher, one search box, saved items and account menu, plus a
+  category strip (For you · Movies · Concerts · Comedy · Dining · Sports · Activities · Cinemas · Offers).
+- **Home feed**: cinematic spotlight carousel with poster thumbnails and progress, colourful category tiles with
+  live counts, **Top 10 in your city** (numbered, ranked by tickets sold and ratings), going-out and "Book a table"
+  rails, a "Watch it the big way" strip for IMAX 3D / 4DX / ScreenX / P[XL] / ICE / Dolby, coupon-style offers.
+- **Search everything** (`Ctrl/⌘ + K` or `/`): films, actors and directors, events and cinemas in one palette,
+  with keyboard navigation and recent searches.
+- **Saved ("I'm interested")**: heart any film or event; find them on the Saved page and the heart in the top bar.
+- **Event passes**: after booking a concert, show or table you get a pass page with a QR code.
+- **Add to calendar & share** on every ticket and pass (`.ics` file with a 2-hour reminder; the phone's share sheet).
+- New event cards with date tabs and generated artwork when a picture is missing; more events across cities.
+- Fixes: events no longer go stale (past, unbooked events roll forward weekly and past ones are hidden), events that
+  have started can't be booked, the admin dashboard now counts event & dining revenue, mobile header no longer
+  overflows small phones.
+
+---
+
 ## ✨ Features
 
 ### For movie-goers
@@ -200,6 +221,10 @@ coupons, food_items
 | POST | `/api/bookings/:code/cancel` | Cancel with refund |
 | GET  | `/api/food`, `/api/offers` | Snacks menu, coupons |
 | POST/DELETE | `/api/users/me/membership` | Buy / cancel Premium |
+| GET  | `/api/search?q=&city=` | Films, people, events and cinemas in one search |
+| GET  | `/api/trending?city=` | Top 10 films in a city |
+| GET/POST/DELETE | `/api/saved` | Saved ("Interested") films and events |
+| GET  | `/api/events/bookings/:code` | One event / dining pass |
 | *    | `/api/admin/*` | Stats, bookings, movies, shows, coupons (admin only) |
 
 ---

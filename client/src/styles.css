@@ -1240,7 +1240,7 @@ body, .navbar, .card, .footer, .sub-header, .theatre-list, .filters-panel { tran
   position: fixed; left: 12px; top: -60px; z-index: 1000; padding: 10px 16px; border-radius: var(--radius-sm);
   background: var(--accent); color: #fff; font-weight: 700; transition: top 0.15s;
 }
-.skip-link:focus { top: 12px; }
+.skip-link:focus-visible { top: 12px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

@@ -63,6 +63,15 @@ CREATE TABLE IF NOT EXISTS movies (
   created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- "Interested" / saved items: films and events a user wants to keep an eye on
+CREATE TABLE IF NOT EXISTS saved_items (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('movie','event')),
+  item_id    INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, kind, item_id)
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT

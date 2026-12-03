@@ -61,6 +61,27 @@ export function titleCard(title = '') {
   );
 }
 
+// Colour + symbol for each kind of outing, used when an event has no picture (or it fails to load)
+export const EVENT_STYLE = {
+  concert: { from: '#ff3d6e', to: '#5b21b6', glyph: '♫', label: 'Concert' },
+  comedy: { from: '#ffb020', to: '#c2410c', glyph: '☺', label: 'Comedy' },
+  sports: { from: '#22c55e', to: '#065f46', glyph: '⚽', label: 'Sports' },
+  play: { from: '#a78bfa', to: '#4c1d95', glyph: '🎭', label: 'Theatre' },
+  dining: { from: '#fb7185', to: '#7f1d1d', glyph: '🍷', label: 'Dining' },
+  activity: { from: '#38bdf8', to: '#1e3a8a', glyph: '✦', label: 'Activity' },
+};
+
+/** A wide artwork card for an event: gradient by type and a big symbol (the title is printed under it on the card). */
+// eslint-disable-next-line no-unused-vars
+export function eventArt(title = '', type = 'activity') {
+  const st = EVENT_STYLE[type] || EVENT_STYLE.activity;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${st.from}"/><stop offset="1" stop-color="${st.to}"/></linearGradient><radialGradient id="r" cx="0.85" cy="0.1" r="0.7"><stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><rect width="400" height="240" fill="url(#g)"/><rect width="400" height="240" fill="url(#r)"/><text x="350" y="120" font-size="150" text-anchor="middle" fill="#fff" fill-opacity="0.16" font-family="Helvetica, Arial, sans-serif">${st.glyph}</text><g fill="#fff" fill-opacity="0.08"><circle cx="40" cy="40" r="90"/><circle cx="120" cy="250" r="70"/></g></svg>`,
+  );
+}
+
+export const compact = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
+
 export const PLACEHOLDER_POSTER =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300"><rect width="200" height="300" fill="#1c1c25"/><text x="100" y="160" font-size="48" text-anchor="middle">🎬</text></svg>');

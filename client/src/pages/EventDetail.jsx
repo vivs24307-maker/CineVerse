@@ -5,7 +5,8 @@ import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { ErrorBox, Loader, Poster, useAsync } from '../components/ui.jsx';
-import { fmtDate, fmtDuration, fmtTime, inr } from '../utils.js';
+import { eventArt, fmtDate, fmtDuration, fmtTime, inr } from '../utils.js';
+import SaveButton from '../components/SaveButton.jsx';
 
 const DINING_SLOTS = ['18:30', '19:30', '20:30', '21:30'];
 const PAYMENT_METHODS = [
@@ -89,7 +90,7 @@ export default function EventDetail() {
         paymentMethod,
       });
       toast(`Pass confirmed! Code: ${res.booking.code}`, 'success');
-      navigate('/bookings?tab=events');
+      navigate(`/passes/${res.booking.code}`, { state: { justBooked: true } });
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -100,10 +101,10 @@ export default function EventDetail() {
   return (
     <>
       <section className="movie-banner">
-        <div className="movie-banner-bg" style={{ backgroundImage: `url("${ev.backdrop_url || ev.poster_url}")` }} />
+        <div className="movie-banner-bg" style={{ backgroundImage: `url("${ev.backdrop_url || ev.poster_url || eventArt(ev.title, ev.type)}")` }} />
         <div className="container movie-banner-inner">
           <div className="movie-banner-poster">
-            <Poster src={ev.poster_url} alt={ev.title} />
+            <Poster src={ev.poster_url} alt={ev.title} fallback={eventArt(ev.title, ev.type)} />
           </div>
           <div className="movie-banner-info">
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -121,6 +122,9 @@ export default function EventDetail() {
               <MapPin size={14} style={{ verticalAlign: -2 }} /> <strong>{ev.venue_name}</strong>
               {ev.venue_area ? ` · ${ev.venue_area}` : ''}{ev.city_name ? `, ${ev.city_name}` : ''}
             </p>
+            <div className="row gap-sm" style={{ marginTop: 6 }}>
+              <SaveButton kind="event" id={ev.id} title={ev.title} variant="glass" label />
+            </div>
           </div>
         </div>
       </section>

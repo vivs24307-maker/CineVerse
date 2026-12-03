@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { Cert, Empty, ErrorBox, Loader, Poster, RatingBadge, useAsync } from '../components/ui.jsx';
 import { fmtDate, fmtDuration } from '../utils.js';
 import TrailerModal from '../components/TrailerModal.jsx';
+import SaveButton from '../components/SaveButton.jsx';
 
 function ReviewForm({ movieId, mine, onSaved }) {
   const toast = useToast();
@@ -115,6 +116,7 @@ export default function MovieDetail() {
                   <Play size={18} /> Watch Trailer
                 </button>
               )}
+              <SaveButton kind="movie" id={m.id} title={m.title} variant="glass" label />
             </div>
           </div>
         </div>
