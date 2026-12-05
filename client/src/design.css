@@ -159,7 +159,7 @@ h1, h2 { text-wrap: balance; }
 .spotlight-content { max-width: 640px; animation: rise 0.6s ease both; }
 .spot-kicker { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18); }
 .spot-kicker.gold { color: #ffd76a; border-color: rgba(255, 215, 106, 0.4); background: rgba(255, 215, 106, 0.1); }
-.spotlight h1 { font-size: clamp(2.2rem, 5vw, 4rem); line-height: 1.02; margin: 16px 0 8px; font-weight: 800; }
+.spotlight h2 { font-size: clamp(2.2rem, 5vw, 4rem); line-height: 1.02; margin: 16px 0 8px; font-weight: 800; }
 .spot-tagline { font-size: 1.15rem; color: #ffd9a0; font-style: italic; margin-bottom: 12px; }
 .spot-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.9rem; color: rgba(255, 255, 255, 0.82); }
 .spot-meta .dot { width: 4px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); }
@@ -380,7 +380,7 @@ h1, h2 { text-wrap: balance; }
   .spotlight-wrap { padding: 12px 12px 0; }
   .spotlight { grid-template-columns: 1fr; padding: 22px 20px 92px; min-height: 0; gap: 0; border-radius: 20px; }
   .spotlight-poster { display: none; }
-  .spotlight h1 { font-size: 2rem; }
+  .spotlight h2 { font-size: 2rem; }
   .spot-desc { -webkit-line-clamp: 2; font-size: 0.92rem; margin: 12px 0 18px; }
   .spot-actions .btn-lg { padding: 11px 14px; font-size: 0.9rem; }
   .spotlight-thumbs { left: 20px; bottom: 18px; gap: 8px; }

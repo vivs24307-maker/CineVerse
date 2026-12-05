@@ -13,21 +13,17 @@ export function CityProvider({ children }) {
     api.get('/cities').then((d) => setCities(d.cities)).catch(() => {});
   }, []);
 
-  // First visit: ask the user where they are, like every ticketing app does
-  useEffect(() => {
-    if (!slug) setPickerOpen(true);
-  }, [slug]);
-
   const chooseCity = (s) => {
     localStorage.setItem(KEY, s);
     setSlug(s);
     setPickerOpen(false);
   };
 
-  const city = cities.find((c) => c.slug === slug) || null;
+  const citySlug = slug || 'mumbai';
+  const city = cities.find((c) => c.slug === citySlug) || null;
   const value = useMemo(
-    () => ({ cities, city, citySlug: slug || 'mumbai', chooseCity, pickerOpen, setPickerOpen }),
-    [cities, city, slug, pickerOpen],
+    () => ({ cities, city, citySlug, chooseCity, pickerOpen, setPickerOpen }),
+    [cities, city, citySlug, pickerOpen],
   );
   return <CityContext.Provider value={value}>{children}</CityContext.Provider>;
 }

@@ -1,5 +1,6 @@
+import CinemaLobby from '../components/CinemaLobby.jsx';
 import { readRecentlyViewed } from '../lib/recentlyViewed.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Play, Box, Ticket, ChevronRight, ChevronLeft, Sparkles, Film, Music, Mic, UtensilsCrossed, Trophy, Compass, Copy,
@@ -10,7 +11,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Cert, ErrorBox, MovieCard, Poster, useAsync } from '../components/ui.jsx';
 import { EVENT_STYLE, fmtDuration, inr } from '../utils.js';
-import { HeroSkeleton, SectionSkeleton } from '../components/Skeleton.jsx';
+import { SectionSkeleton } from '../components/Skeleton.jsx';
 import TrailerModal from '../components/TrailerModal.jsx';
 import EventCard from '../components/EventCard.jsx';
 import SaveButton from '../components/SaveButton.jsx';
@@ -74,7 +75,7 @@ function Spotlight({ movies, citySlug }) {
           <span className={`spot-kicker ${m.featured ? 'gold' : ''}`}>
             {m.featured ? <><Sparkles size={14} /> Headline release</> : <>In cinemas now</>}
           </span>
-          <KineticText text={m.title} delay={0.1} />
+          <KineticText as="h2" text={m.title} delay={0.1} />
           {m.tagline && <p className="spot-tagline">{m.tagline}</p>}
           <div className="spot-meta">
             {m.rating ? <span className="spot-rating">★ {m.rating}</span> : <span className="spot-new">New</span>}
@@ -165,11 +166,13 @@ export default function Home() {
     [citySlug],
   );
 
+  const lobbyFilms = useMemo(() => data?.[0].movies.slice(0, 4) || [], [data]);
+
   if (loading) {
-    return (<><HeroSkeleton /><SectionSkeleton count={6} /></>);
+    return (<><CinemaLobby movies={lobbyFilms} /><SectionSkeleton count={6} /></>);
   }
   if (error) {
-    return <div className="container section"><ErrorBox error={error} onRetry={reload} /></div>;
+    return <><CinemaLobby movies={lobbyFilms} /><div className="container section"><ErrorBox error={error} onRetry={reload} /></div></>;
   }
 
   const [{ movies }, { movies: upcoming }, { movies: top }, { coupons }, { events, countsByType }] = data;
@@ -181,6 +184,7 @@ export default function Home() {
 
   return (
     <div className="home">
+      <CinemaLobby movies={lobbyFilms} />
       <Spotlight movies={movies.slice(0, 6)} citySlug={citySlug} />
 
       <section className="container explore" data-reveal="stagger">

@@ -8,7 +8,7 @@ export default function CityModal() {
   return (
     <Modal
       open={pickerOpen}
-      onClose={city ? () => setPickerOpen(false) : undefined}
+      onClose={() => setPickerOpen(false)}
       title="Select your city"
     >
       <p className="muted" style={{ marginBottom: 16 }}>We'll show you movies and showtimes near you.</p>
