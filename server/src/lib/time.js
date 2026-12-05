@@ -1,28 +1,22 @@
-// All show times are stored as local "wall clock" strings: 'YYYY-MM-DDTHH:MM'.
-// That keeps the data readable and avoids timezone surprises for a single-region app.
-
-const pad = (n) => String(n).padStart(2, '0');
-
-export function toLocalDate(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+// Existing timestamps are cinema-local wall times. All supported venues use IST.
+const IST_OFFSET_MS = 330 * 60_000;
 
 export function toLocalDateTime(d = new Date()) {
-  return `${toLocalDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+export function toLocalDate(d = new Date()) {
+  return toLocalDateTime(d).slice(0, 10);
 }
 
 export function addDays(d, days) {
-  const copy = new Date(d);
-  copy.setDate(copy.getDate() + days);
-  return copy;
+  return new Date(d.getTime() + days * 86_400_000);
 }
 
-/** Parse a local 'YYYY-MM-DDTHH:MM' string into a Date. */
 export function parseLocal(str) {
-  const [date, time = '00:00'] = str.split('T');
-  const [y, m, d] = date.split('-').map(Number);
-  const [hh, mm] = time.split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm);
+  const wallTime = str.length === 10 ? str + 'T00:00' : str;
+  const date = new Date(wallTime + ':00+05:30');
+  return !Number.isNaN(date.getTime()) && toLocalDateTime(date) === wallTime ? date : new Date(NaN);
 }
 
 export function isValidDate(str) {

@@ -196,8 +196,12 @@ test('preview and confirm booking with coupon + food', async () => {
   const noPay = await riya.post('/api/bookings').send({ showId, seats: seatIds });
   assert.equal(noPay.status, 400);
 
-  const booked = await riya.post('/api/bookings')
-    .send({ showId, seats: seatIds, food: [{ id: 1, qty: 2 }], coupon: 'STUDENT20', paymentMethod: 'UPI' });
+  const order = { showId, seats: seatIds, food: [{ id: 1, qty: 2 }], coupon: 'STUDENT20', paymentMethod: 'UPI' };
+  const staleTotal = await riya.post('/api/bookings').send({ ...order, expectedTotal: q.total + 1 });
+  assert.equal(staleTotal.status, 409);
+  assert.equal(staleTotal.body.details.priceChanged, true);
+
+  const booked = await riya.post('/api/bookings').send({ ...order, expectedTotal: q.total });
   assert.equal(booked.status, 201);
   assert.match(booked.body.booking.code, /^CV[A-Z0-9]{8}$/);
   assert.equal(booked.body.booking.total, q.total);

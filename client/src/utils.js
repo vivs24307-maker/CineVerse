@@ -1,42 +1,35 @@
-const pad = (n) => String(n).padStart(2, '0');
-
 export const inr = (n) => {
   const v = Number(n || 0);
   const digits = Number.isInteger(v) ? 0 : 2;
   return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 };
 
-export const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const venueZone = 'Asia/Kolkata';
 
-/** 'YYYY-MM-DDTHH:MM' -> Date (local) */
-export const parseLocal = (s) => {
-  const [date, time = '00:00'] = s.split('T');
-  const [y, m, d] = date.split('-').map(Number);
-  const [hh, mm] = time.split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm);
-};
+export const toYmd = (d) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+
+export const parseLocal = (s) => new Date((s.length === 10 ? s + 'T00:00' : s) + ':00+05:30');
 
 export const fmtTime = (s) =>
-  parseLocal(s).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+  parseLocal(s).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: venueZone }).toUpperCase();
 
 export const fmtDate = (s, opts = { weekday: 'short', day: 'numeric', month: 'short' }) =>
-  parseLocal(s.length === 10 ? `${s}T00:00` : s).toLocaleDateString('en-IN', opts);
+  parseLocal(s).toLocaleDateString('en-IN', { ...opts, timeZone: venueZone });
 
 export const fmtDuration = (min) => `${Math.floor(min / 60)}h ${min % 60}m`;
 
 export const dayParts = (ymd) => {
-  const d = parseLocal(`${ymd}T00:00`);
   const today = toYmd(new Date());
   const tomorrow = toYmd(new Date(Date.now() + 864e5));
   return {
-    label: ymd === today ? 'Today' : ymd === tomorrow ? 'Tomorrow' : d.toLocaleDateString('en-IN', { weekday: 'short' }),
-    day: d.getDate(),
-    month: d.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase(),
+    label: ymd === today ? 'Today' : ymd === tomorrow ? 'Tomorrow' : fmtDate(ymd, { weekday: 'short' }),
+    day: Number(ymd.slice(8, 10)),
+    month: fmtDate(ymd, { month: 'short' }).toUpperCase(),
   };
 };
 
 export const timeOfDay = (s) => {
-  const h = parseLocal(s).getHours();
+  const h = Number(s.slice(11, 13));
   if (h < 12) return 'Morning';
   if (h < 17) return 'Afternoon';
   if (h < 20) return 'Evening';

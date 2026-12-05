@@ -2,20 +2,20 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, MapPin } from 'lucide-react';
 import { Poster } from './ui.jsx';
 import SaveButton from './SaveButton.jsx';
-import { EVENT_STYLE, eventArt, fmtTime, inr, parseLocal } from '../utils.js';
+import { EVENT_STYLE, eventArt, fmtDate, fmtTime, inr } from '../utils.js';
 
 /** District-style event card: wide picture, a calendar tab with the date, venue and "from" price. */
 export default function EventCard({ ev, wide = false }) {
-  const d = parseLocal(ev.starts_at);
+  const date = ev.starts_at;
   const style = EVENT_STYLE[ev.type] || EVENT_STYLE.activity;
   return (
     <Link to={`/events/${ev.slug}`} className={`ev-card ${wide ? 'wide' : ''}`} data-tilt="7">
       <div className="ev-media">
         <Poster src={ev.poster_url} alt={ev.title} fallback={eventArt(ev.title, ev.type)} />
-        <div className="ev-date" aria-label={d.toDateString()}>
-          <small>{d.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase()}</small>
-          <strong>{d.getDate()}</strong>
-          <small>{d.toLocaleDateString('en-IN', { weekday: 'short' }).toUpperCase()}</small>
+        <div className="ev-date" aria-label={fmtDate(date)}>
+          <small>{fmtDate(date, { month: 'short' }).toUpperCase()}</small>
+          <strong>{Number(date.slice(8, 10))}</strong>
+          <small>{fmtDate(date, { weekday: 'short' }).toUpperCase()}</small>
         </div>
         <span className="ev-type" style={{ '--type': style.from }}>{style.label}</span>
         {ev.featured && <span className="ev-hot">🔥 Selling fast</span>}

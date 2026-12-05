@@ -257,7 +257,7 @@ function Shows() {
       </label>
       <label className="check"><input type="checkbox" checked={form.is3d} onChange={(e) => setForm({ ...form, is3d: e.target.checked })} /> 3D show (IMAX 3D, 4DX 3D, ScreenX 3D… depending on the screen)</label>
       <div className="form-row">
-        <label>Starts at<input type="datetime-local" required value={form.startsAt} onChange={set('startsAt')} /></label>
+        <label>Starts at (IST)<input type="datetime-local" required value={form.startsAt} onChange={set('startsAt')} /></label>
         <label>Language
           <select value={form.language} onChange={set('language')}>
             {(movie?.languages || []).map((l) => <option key={l}>{l}</option>)}

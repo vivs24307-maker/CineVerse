@@ -135,11 +135,13 @@ one self-contained file (no server) that you can double-click, email or host any
 **Requirements:** Node.js **22 or newer** (`node -v`).
 
 ```bash
-git clone https://github.com/vivs24307-maker/dti_grp24.git
-cd dti_grp24
+git clone https://github.com/vivs24307-maker/CineVerse.git
+cd CineVerse
 npm run install:all     # installs root, server and client dependencies
 npm run dev             # starts API on :5000 and React app on :5173
 ```
+
+CI uses `npm ci --ignore-scripts --prefix server` to install the locked server dependencies. The pinned SQLite package includes native binaries for supported platforms.
 
 Open **http://localhost:5173** 🎉
 
@@ -173,7 +175,7 @@ Configuration (optional): copy `server/.env.example` to `server/.env` and change
 ## 📂 Project structure
 
 ```
-dti_grp24/
+CineVerse/
 ├── client/                 React frontend (Vite)
 │   └── src/
 │       ├── pages/          Home, Movies, MovieDetail, Showtimes, SeatExperience (3D), SeatLayout (2D), Checkout, ...

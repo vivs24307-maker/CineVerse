@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -20,18 +20,17 @@ const seatBreakdown = (seats) => {
 };
 
 function useCountdown(expiresAt) {
-  const [left, setLeft] = useState(() => (expiresAt ? expiresAt - Date.now() : 0));
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!expiresAt) return;
-    const t = setInterval(() => setLeft(expiresAt - Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [expiresAt]);
-  return Math.max(0, left);
+  return expiresAt ? Math.max(0, expiresAt - now) : 0;
 }
 
 export default function Checkout() {
   const { showId } = useParams();
-  const { state } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const toast = useToast();
@@ -41,54 +40,41 @@ export default function Checkout() {
   const offersQ = useAsync(() => api.get('/offers'), []);
 
   const hold = showQ.data?.myHold;
-  const seats = useMemo(() => hold?.seats || state?.seats || [], [hold, state]);
-  const expiresAt = hold?.expiresAt || state?.expiresAt;
+  const seats = useMemo(() => hold?.seats || [], [hold]);
+  const expiresAt = hold?.expiresAt;
   const left = useCountdown(expiresAt);
 
   const [food, setFood] = useState({}); // id -> qty
   const [couponInput, setCouponInput] = useState('');
   const [coupon, setCoupon] = useState(null);
   const [method, setMethod] = useState('UPI');
-  const [quote, setQuote] = useState(null);
-  const [quoteErr, setQuoteErr] = useState(null);
+  const [quoteResult, setQuoteResult] = useState(null);
+  const [quoteRevision, setQuoteRevision] = useState(0);
   const [paying, setPaying] = useState(false);
   const [payStep, setPayStep] = useState(null);
 
   const foodList = useMemo(() => Object.entries(food).filter(([, q]) => q > 0).map(([id, qty]) => ({ id: Number(id), qty })), [food]);
 
-  const refreshQuote = useCallback(async (couponCode = coupon) => {
-    if (!seats.length) return;
-    try {
-      const d = await api.post('/bookings/preview', { showId: Number(showId), seats, food: foodList, coupon: couponCode });
-      setQuote(d.quote);
-      setQuoteErr(null);
-      return true;
-    } catch (err) {
-      if (couponCode) throw err;
-      setQuoteErr(err);
-      return false;
-    }
-  }, [seats, foodList, coupon, showId]);
+  const basket = useMemo(() => ({ showId: Number(showId), seats, food: foodList, coupon }),
+    [showId, seats, foodList, coupon]);
+  const currentResult = quoteResult?.basket === basket && quoteResult.revision === quoteRevision ? quoteResult : null;
+  const quote = currentResult?.quote;
+  const quoteErr = currentResult?.error;
 
   useEffect(() => {
-    refreshQuote().catch((err) => {
-      // A previously applied coupon is no longer valid (e.g. basket changed)
-      setCoupon(null);
-      toast(err.message, 'error');
+    if (!basket.seats.length) return;
+    let active = true;
+    api.post('/bookings/preview', basket).then(({ quote }) => {
+      if (active) setQuoteResult({ basket, revision: quoteRevision, quote });
+    }).catch((error) => {
+      if (active) setQuoteResult({ basket, revision: quoteRevision, error });
     });
-  }, [refreshQuote, toast]);
+    return () => { active = false; };
+  }, [basket, quoteRevision]);
 
-  const applyCoupon = async (code) => {
-    const c = (code ?? couponInput).trim().toUpperCase();
-    if (!c) return;
-    try {
-      await refreshQuote(c);
-      setCoupon(c);
-      setCouponInput(c);
-      toast(`Coupon ${c} applied 🎉`, 'success');
-    } catch (err) {
-      toast(err.message, 'error');
-    }
+  const applyCoupon = (code) => {
+    const candidate = (code ?? couponInput).trim().toUpperCase();
+    if (candidate) setCoupon(candidate);
   };
 
   const removeCoupon = () => { setCoupon(null); setCouponInput(''); };
@@ -99,19 +85,21 @@ export default function Checkout() {
   };
 
   const pay = async () => {
+    if (!quote || paying || !left) return;
     setPaying(true);
     setPayStep('Contacting your bank…');
     // Simulated payment gateway delay so the flow feels real
     await new Promise((r) => setTimeout(r, 900));
     setPayStep('Confirming your seats…');
     try {
-      const d = await api.post('/bookings', { showId: Number(showId), seats, food: foodList, coupon, paymentMethod: method });
+      const d = await api.post('/bookings', { ...basket, paymentMethod: method, expectedTotal: quote.total });
       navigate(`/bookings/${d.booking.code}`, { replace: true, state: { justBooked: true } });
     } catch (err) {
       setPayStep(null);
       setPaying(false);
       toast(err.message, 'error');
-      if (err.status === 409) navigate(`/shows/${showId}/seats`, { replace: true });
+      if (err.details?.priceChanged) setQuoteRevision((revision) => revision + 1);
+      else if (err.status === 409) navigate(`/shows/${showId}/seats`, { replace: true });
     }
   };
 
@@ -182,7 +170,7 @@ export default function Checkout() {
             <h3>🏷️ Offers</h3>
             {coupon ? (
               <div className="applied-coupon">
-                <span>✅ <strong>{coupon}</strong> applied — you save {inr(quote?.couponDiscount)}</span>
+                <span><strong>{coupon}</strong> {quote ? `applied — you save ${inr(quote.couponDiscount)}` : quoteErr ? 'could not be applied' : 'checking…'}</span>
                 <button className="link" onClick={removeCoupon}>Remove</button>
               </div>
             ) : (
@@ -233,7 +221,13 @@ export default function Checkout() {
             <strong>{seats.join(', ')}</strong>
           </div>
 
-          {quoteErr && <ErrorBox error={quoteErr} />}
+          {quoteErr && (
+            <>
+              <ErrorBox error={quoteErr} />
+              <button className="link" onClick={() => setQuoteRevision((revision) => revision + 1)}>Retry total</button>
+            </>
+          )}
+          {!quote && !quoteErr && <p role="status">Updating your total…</p>}
           {quote && (
             <dl className="bill">
               <div><dt>Tickets ({quote.seats.length})</dt><dd>{inr(quote.ticketAmount)}</dd></div>

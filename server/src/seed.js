@@ -5,6 +5,7 @@ import * as eventsData from './seedEventsData.js';
 import { config } from './config.js';
 import { getMeta, setMeta } from './db.js';
 import { ensureShows, PROGRAMME_VERSION, clearUnsoldFutureShows } from './lib/shows.js';
+import { addDays, parseLocal, toLocalDate, toLocalDateTime } from './lib/time.js';
 import { normaliseTech } from './lib/formats.js';
 
 export const slugify = (s) =>
@@ -149,9 +150,7 @@ export function syncCatalogue(db) {
 }
 
 function localFutureDateTime(daysAhead, timeStr) {
-  const d = new Date(Date.now() + daysAhead * 86_400_000);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${timeStr}`;
+  return `${toLocalDate(addDays(new Date(), daysAhead))}T${timeStr}`;
 }
 
 /**
@@ -160,19 +159,16 @@ function localFutureDateTime(daysAhead, timeStr) {
  * Events with bookings are left alone so people's passes keep their real date.
  */
 export function rollEventsForward(db) {
-  const now = new Date();
+  const today = parseLocal(toLocalDate());
   const stale = db.prepare(`
     SELECT id, starts_at FROM events e
     WHERE e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(localFutureDateTime(0, '00:00'));
   const upd = db.prepare('UPDATE events SET starts_at = ? WHERE id = ?');
-  const pad = (n) => String(n).padStart(2, '0');
   db.transaction(() => {
     for (const ev of stale) {
-      const [d, t] = ev.starts_at.split('T');
-      const [y, m, day] = d.split('-').map(Number);
-      const date = new Date(y, m - 1, day);
-      while (date <= now) date.setDate(date.getDate() + 7);
-      upd.run(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${t}`, ev.id);
+      let date = parseLocal(ev.starts_at);
+      while (date < today) date = addDays(date, 7);
+      upd.run(toLocalDateTime(date), ev.id);
     }
   })();
   return stale.length;

@@ -34,6 +34,10 @@ router.post('/preview', (req, res) => {
 router.post('/', bookingLimiter, (req, res) => {
   const { show, seatIds, q } = buildQuote(req);
   const method = String(req.body.paymentMethod || '').toUpperCase();
+  const { expectedTotal } = req.body;
+  if (expectedTotal !== undefined && expectedTotal !== q.total) {
+    throw conflict('Your total changed. Review the updated amount before paying.', { priceChanged: true });
+  }
   if (!PAYMENT_METHODS.includes(method)) throw badRequest('Please choose a payment method');
   if (parseLocal(show.starts_at) < new Date()) throw badRequest('This show has already started');
 
