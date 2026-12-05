@@ -43,6 +43,7 @@ export default function Checkout() {
   const seats = useMemo(() => hold?.seats || [], [hold]);
   const expiresAt = hold?.expiresAt;
   const left = useCountdown(expiresAt);
+  const holdEnding = left > 0 && left < 90_000;
 
   const [food, setFood] = useState({}); // id -> qty
   const [couponInput, setCouponInput] = useState('');
@@ -125,10 +126,12 @@ export default function Checkout() {
 
   return (
     <div className="container section checkout">
-      <div className={`timer ${left < 120000 ? 'urgent' : ''}`}>
+      <div className={`timer ${holdEnding ? 'urgent' : ''}`}>
         ⏳ Complete payment in <strong>{mm}:{ss}</strong>
         <button className="link" onClick={releaseAndBack}>Change seats</button>
       </div>
+
+      {holdEnding && <p className="hold-warning" role="alert">Your seat hold expires in under 90 seconds. Finish checkout to keep your seats.</p>}
 
       <div className="checkout-grid">
         <div className="checkout-main">
@@ -243,9 +246,11 @@ export default function Checkout() {
           {user?.plan !== 'Premium' && quote && (
             <p className="small muted">💡 Premium members would save {inr(Math.round(quote.ticketAmount * 0.1 + quote.convenienceFee))} on this booking. <Link to="/profile" className="link">Learn more</Link></p>
           )}
-          <button className="btn btn-primary btn-block btn-lg" disabled={!quote || paying} onClick={pay}>
-            {paying ? 'Processing…' : `Pay ${quote ? inr(quote.total) : ''}`}
-          </button>
+          <div className="checkout-pay"><span className="checkout-pay-seats">Seats {seats.join(', ')}</span>
+            <button className="btn btn-primary btn-block btn-lg" disabled={!quote || paying} onClick={pay}>
+              {paying ? 'Processing…' : `Pay ${quote ? inr(quote.total) : ''}`}
+            </button>
+          </div>
           <p className="muted small center">By paying you agree to the cancellation policy: cancel up to 2h before the show, 20% of the ticket price is deducted.</p>
         </aside>
       </div>

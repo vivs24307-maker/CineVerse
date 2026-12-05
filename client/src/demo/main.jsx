@@ -6,7 +6,10 @@ import SeatStage from '../components/SeatStage.jsx';
 import { ToastProvider, useToast } from '../context/ToastContext.jsx';
 import { inr } from '../utils.js';
 import posterSvg from '../../public/posters/ramayana.svg?raw';
-import '../styles.css';
+import '../styles/tokens.css';
+import '../styles/layout.css';
+import '../styles/components.css';
+import '../styles/pages.css';
 import './demo.css';
 
 const rows = (from, to) => {

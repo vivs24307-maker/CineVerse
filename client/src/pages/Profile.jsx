@@ -1,14 +1,18 @@
+import { Link } from 'react-router-dom';
+import { useSaved } from '../context/SavedContext.jsx';
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useCity } from '../context/CityContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { Modal } from '../components/ui.jsx';
+import { ErrorBox, Modal, useAsync } from '../components/ui.jsx';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
   const { cities, chooseCity } = useCity();
   const toast = useToast();
+  const { count } = useSaved();
+  const wishlist = useAsync(() => api.get('/users/wishlist'), [user.id, count]);
   const [form, setForm] = useState({ name: user.name, phone: user.phone || '', cityId: user.city_id || '' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -108,6 +112,18 @@ export default function Profile() {
           <label>New password<input type="password" required minLength={8} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} /></label>
           <button className="btn btn-ghost">Update password</button>
         </form>
+      </section>
+
+      <section className="card">
+        <h3>Saved movies and events</h3>
+        {wishlist.error && <ErrorBox error={wishlist.error} onRetry={wishlist.reload} />}
+        {wishlist.data && (
+          <ul>
+            {wishlist.data.movies.map((movie) => <li key={`movie:${movie.id}`}><Link to={`/movies/${movie.slug}`}>{movie.title}</Link></li>)}
+            {wishlist.data.events.map((event) => <li key={`event:${event.id}`}><Link to={`/events/${event.slug}`}>{event.title}</Link></li>)}
+          </ul>
+        )}
+        <Link to="/saved">View saved items</Link>
       </section>
 
       <Modal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} title="CineVerse Premium">

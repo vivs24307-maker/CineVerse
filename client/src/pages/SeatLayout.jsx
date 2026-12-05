@@ -191,7 +191,7 @@ export default function SeatLayout() {
             <strong>{selected.length} seat{selected.length > 1 ? 's' : ''}: {selected.join(', ')}</strong>
             {selected.length < count && <small className="muted"> · pick {count - selected.length} more</small>}
           </div>
-          <button className="btn btn-primary btn-lg" disabled={busy || selected.length !== count} onClick={proceed}>
+          <button className="btn btn-primary btn-lg" disabled={busy || q.data.isPast || selected.length !== count} onClick={proceed}>
             {busy ? 'Holding seats…' : `Pay ${inr(total)}`}
           </button>
         </div>

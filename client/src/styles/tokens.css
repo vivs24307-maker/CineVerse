@@ -1,0 +1,63 @@
+/* ============ Design tokens ============ */
+:root {
+  --bg: #0d0d12;
+  --surface: #16161e;
+  --surface-2: #1e1e29;
+  --surface-3: #272734;
+  --border: #2c2c3a;
+  --text: #f4f4f7;
+  --muted: #9b9bae;
+  --accent: #f84464;
+  --accent-2: #ff6b81;
+  --accent-soft: rgba(248, 68, 100, 0.14);
+  --gold: #f5c518;
+  --green: #1fbf5c;
+  --amber: #ffb020;
+  --red: #ff4d4f;
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --nav-h: 68px;
+  --text-soft: #d5d5df;
+  --nav-bg: rgba(13, 13, 18, 0.85);
+  --error-text: #ff8a8c;
+  color-scheme: dark;
+}
+
+/* Light theme: same accent, pale surfaces. Chosen with the sun/moon button in the navbar. */
+:root[data-theme="light"] {
+  --bg: #f4f4f8;
+  --surface: #ffffff;
+  --surface-2: #eeeef4;
+  --surface-3: #e0e0ea;
+  --border: #d9d9e4;
+  --text: #15151c;
+  --muted: #62627a;
+  --accent-soft: rgba(248, 68, 100, 0.1);
+  --gold: #a87900;
+  --green: #128a43;
+  --amber: #b06f00;
+  --red: #d42a30;
+  --shadow: 0 10px 30px rgba(30, 30, 60, 0.12);
+  --text-soft: #3b3b4c;
+  --nav-bg: rgba(255, 255, 255, 0.88);
+  --error-text: #b3261e;
+  color-scheme: light;
+}
+
+/* Parts that sit on a dark picture (film banners, the 3D hall) keep the dark palette in both themes */
+.hero, .movie-banner, .premium-banner, .stage, .stage-loading, .movie-card-rating {
+  --bg-local: #0d0d12;
+  --surface: #16161e;
+  --surface-2: #1e1e29;
+  --surface-3: #272734;
+  --border: #2c2c3a;
+  --text: #f4f4f7;
+  --muted: #b3b3c4;
+  --text-soft: #d5d5df;
+  --gold: #f5c518;
+  --green: #1fbf5c;
+  --amber: #ffb020;
+  --red: #ff4d4f;
+  color: var(--text);
+}

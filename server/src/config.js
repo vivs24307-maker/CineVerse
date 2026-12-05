@@ -28,6 +28,7 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   dbFile: process.env.DB_FILE || path.join(__dirname, '..', 'data', 'cineverse.db'),
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  redisUrl: (process.env.REDIS_URL || '').trim(),
   tmdbApiKey: (process.env.TMDB_API_KEY || '').trim(),
   isProd,
   isTest,

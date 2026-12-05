@@ -30,19 +30,6 @@ export function normaliseSeats(seats) {
   return ids;
 }
 
-/** Seats nobody else can take right now: sold seats + other people's live holds. */
-export function unavailableSeats(showId, userId = null) {
-  const booked = db.prepare('SELECT seat_id FROM booked_seats WHERE show_id = ?').all(showId).map((r) => r.seat_id);
-  const held = db
-    .prepare('SELECT seat_id, user_id, expires_at FROM seat_holds WHERE show_id = ? AND expires_at > ?')
-    .all(showId, Date.now());
-  return {
-    booked,
-    heldByOthers: held.filter((h) => h.user_id !== userId).map((h) => h.seat_id),
-    mine: held.filter((h) => h.user_id === userId),
-  };
-}
-
 export function newBookingCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = crypto.randomBytes(8);

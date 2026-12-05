@@ -160,9 +160,12 @@ function localFutureDateTime(daysAhead, timeStr) {
  */
 export function rollEventsForward(db) {
   const today = parseLocal(toLocalDate());
+  const demoSlugs = eventsData.events.map((event) => slugify(event.title));
   const stale = db.prepare(`
     SELECT id, starts_at FROM events e
-    WHERE e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(localFutureDateTime(0, '00:00'));
+    WHERE e.starts_at < ? AND e.status = 'upcoming'
+      AND e.slug IN (${demoSlugs.map(() => '?').join(', ')})
+      AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(localFutureDateTime(0, '00:00'), ...demoSlugs);
   const upd = db.prepare('UPDATE events SET starts_at = ? WHERE id = ?');
   db.transaction(() => {
     for (const ev of stale) {
@@ -228,7 +231,7 @@ export function ensureEventsSeeded(db) {
 }
 
 // `npm run seed` -> wipe and re-seed the database
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { db } = await import('./db.js');
   seed(db, { reset: process.argv.includes('--reset') });
   const count = (t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;

@@ -1,3 +1,4 @@
+import { AdminEvents, CheckIn } from './AdminPlatform.jsx';
 import { useState } from 'react';
 import { api } from '../api.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -327,7 +328,7 @@ function Coupons() {
   );
 }
 
-const TABS = { Overview, Bookings, Movies, Shows, Coupons };
+const TABS = { Overview, Bookings, Movies, Shows, Coupons, Events: AdminEvents, 'Check-in / Scanner': CheckIn };
 
 export default function Admin() {
   const [tab, setTab] = useState('Overview');

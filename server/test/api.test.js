@@ -532,3 +532,71 @@ test('admin stats include event and dining revenue', async () => {
   assert.equal(stats.body.totals.allRevenue, Math.round((stats.body.totals.revenue + stats.body.totals.eventRevenue) * 100) / 100);
   assert.ok(Array.isArray(stats.body.byEvent) && stats.body.byEvent.length >= 1);
 });
+
+test('concurrent holds have one winner and expired holds cannot be booked', async () => {
+  const { purgeExpiredHolds } = await import('../src/lib/shows.js');
+  const first = db.prepare('SELECT s.id FROM shows s WHERE s.id <> ? AND s.starts_at > ? ORDER BY s.starts_at DESC LIMIT 1')
+    .get(showId, (await import('../src/lib/time.js')).toLocalDateTime());
+  const show = (await request(app).get(`/api/shows/${first.id}`)).body.show;
+  const seat = show.layout.categories[0].rows[0] + '1';
+  const competitors = [riya, kabir];
+  const replies = await Promise.all(competitors.map((agent) => agent.post(`/api/shows/${first.id}/hold`).send({ seats: [seat] })));
+  assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 409]);
+  const winner = competitors[replies.findIndex((reply) => reply.status === 200)];
+  db.prepare('UPDATE seat_holds SET expires_at = ? WHERE show_id = ? AND seat_id = ?').run(Date.now() - 1, first.id, seat);
+  const expired = await winner.post('/api/bookings').send({ showId: first.id, seats: [seat], paymentMethod: 'UPI' });
+  assert.equal(expired.status, 409);
+  const updatedShows = [];
+  assert.ok(purgeExpiredHolds(db, (id) => updatedShows.push(id)) >= 1);
+  assert.ok(updatedShows.includes(first.id));
+  assert.equal(db.prepare('SELECT 1 FROM seat_holds WHERE show_id = ? AND seat_id = ?').get(first.id, seat), undefined);
+  const retry = await winner.post(`/api/shows/${first.id}/hold`).send({ seats: [seat] });
+  assert.equal(retry.status, 200);
+  await winner.delete(`/api/shows/${first.id}/hold`);
+});
+
+test('coupon preview rejects inactive and below-minimum offers and enforces the cap', async () => {
+  const insert = db.prepare(`INSERT INTO coupons (code, description, type, value, min_amount, max_discount, active)
+    VALUES (?, 'Test offer', 'PERCENT', 50, ?, ?, ?)`);
+  insert.run('TESTINACTIVE', 0, null, 0);
+  insert.run('TESTMINIMUM', 999999, null, 1);
+  insert.run('TESTCAP', 0, 5, 1);
+  const preview = (coupon) => riya.post('/api/bookings/preview').send({ showId, seats: seatIds, coupon });
+  assert.match((await preview('TESTINACTIVE').expect(400)).body.error, /invalid or expired/i);
+  assert.match((await preview('TESTMINIMUM').expect(400)).body.error, /minimum/i);
+  assert.equal((await preview('TESTCAP').expect(200)).body.quote.couponDiscount, 5);
+});
+
+test('staff check in movie and event QRs once and reject cancelled passes', async () => {
+  const movie = db.prepare("SELECT code FROM bookings WHERE status = 'CONFIRMED' LIMIT 1").get();
+  const event = db.prepare("SELECT code FROM event_bookings WHERE status = 'CONFIRMED' LIMIT 1").get();
+  const cancelled = db.prepare("SELECT code FROM event_bookings WHERE status = 'CANCELLED' LIMIT 1").get();
+  const check = (agent, code) => agent.post('/api/admin/checkin').send({ code });
+  await check(riya, movie.code).expect(403);
+  const movieReplies = await Promise.all([check(admin, `CINEVERSE:${movie.code}:A1,A2`), check(admin, movie.code)]);
+  assert.deepEqual(movieReplies.map((reply) => reply.status).sort(), [200, 409]);
+  assert.ok(movieReplies.find((reply) => reply.status === 200).body.ticket.checked_in_at);
+  assert.match(movieReplies.find((reply) => reply.status === 409).body.error, /already/);
+  const pass = await check(admin, `CINEVERSE-EVENT:${event.code}:2`).expect(200);
+  assert.equal(pass.body.ticket.kind, 'event');
+  assert.match((await check(admin, cancelled.code).expect(409)).body.error, /cancelled/);
+});
+
+test('admins can create venues and events and edit ticket tiers', async () => {
+  const city = db.prepare('SELECT id FROM cities LIMIT 1').get();
+  const venue = (await admin.post('/api/admin/venues').send({ name: 'API Test Hall', city_id: city.id }).expect(201)).body.venue;
+  const data = { title: 'API Test Concert', type: 'concert', category: 'Music', venue_id: venue.id, starts_at: '2099-06-01T19:00',
+    tiers: [{ name: 'Stalls', price: 300, capacity: 20 }] };
+  const event = (await admin.post('/api/admin/events').send(data).expect(201)).body.event;
+  assert.equal(event.price_min, 300);
+  const updated = (await admin.patch(`/api/admin/events/${event.id}`).send({
+    tiers: [{ ...event.tiers[0], price: 250 }, { name: 'Balcony', price: 100, capacity: 5 }],
+  }).expect(200)).body.event;
+  assert.equal(updated.price_min, 100);
+  assert.equal(updated.tiers.length, 2);
+  await riya.get('/api/admin/events').expect(403);
+  const saved = await riya.post('/api/users/wishlist').send({ item_type: 'event', item_id: event.id }).expect(201);
+  assert.equal(saved.body.saved, true);
+  assert.ok((await riya.get('/api/users/wishlist').expect(200)).body.keys.includes(`event:${event.id}`));
+  await riya.delete('/api/users/wishlist').send({ item_type: 'event', item_id: event.id }).expect(200);
+});

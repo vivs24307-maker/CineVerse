@@ -1,3 +1,4 @@
+import adminEvents from './adminEvents.js';
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
@@ -13,6 +14,26 @@ import { syncTmdbMovies } from '../lib/tmdb.js';
 
 const router = Router();
 router.use(requireAdmin);
+router.use(adminEvents);
+
+router.post('/checkin', (req, res) => {
+  const raw = String(req.body?.code ?? '').trim().toUpperCase();
+  const code = raw.replace(/^CINEVERSE(?:-EVENT)?:([^:]+):.*$/, '$1');
+  const movie = /^CV-?[A-Z0-9]{8}$/.test(code);
+  if (!movie && !/^EV-[A-F0-9]{6}$/.test(code)) throw badRequest('Enter a valid booking code or scan a ticket');
+  const table = movie ? 'bookings' : 'event_bookings';
+  const ticket = db.transaction(() => {
+    const checked = db.prepare(`UPDATE ${table} SET checked_in_at = datetime('now')
+      WHERE code = ? AND status = 'CONFIRMED' AND checked_in_at IS NULL
+      RETURNING code, status, checked_in_at`).get(code);
+    if (checked) return checked;
+    const current = db.prepare(`SELECT status FROM ${table} WHERE code = ?`).get(code);
+    if (!current) throw notFound('Ticket not found');
+    if (current.status !== 'CONFIRMED') throw conflict('This ticket was cancelled');
+    throw conflict('This ticket has already been checked in');
+  }).immediate();
+  res.json({ ticket: { ...ticket, kind: movie ? 'movie' : 'event' } });
+});
 
 router.get('/stats', (_req, res) => {
   const one = (sql, ...p) => db.prepare(sql).get(...p);

@@ -226,6 +226,9 @@ CREATE INDEX IF NOT EXISTS idx_event_bookings_user ON event_bookings(user_id, cr
 /** Databases created by an earlier version get the newer columns added in place. */
 function migrate(db) {
   const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  for (const table of ['bookings', 'event_bookings']) {
+    if (!columns(table).includes('checked_in_at')) db.exec(`ALTER TABLE ${table} ADD COLUMN checked_in_at TEXT`);
+  }
   const movieCols = columns('movies');
   if (!movieCols.includes('tagline')) db.exec('ALTER TABLE movies ADD COLUMN tagline TEXT');
   if (!movieCols.includes('featured')) db.exec('ALTER TABLE movies ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');

@@ -87,7 +87,7 @@ function parseKind(kind) {
   return kind;
 }
 
-router.get('/saved', requireAuth, (req, res) => {
+router.get(['/saved', '/users/wishlist'], requireAuth, (req, res) => {
   const ids = db.prepare('SELECT kind, item_id FROM saved_items WHERE user_id = ? ORDER BY created_at DESC').all(req.user.id);
   const movieIds = ids.filter((r) => r.kind === 'movie').map((r) => r.item_id);
   const eventIds = ids.filter((r) => r.kind === 'event').map((r) => r.item_id);
@@ -99,18 +99,18 @@ router.get('/saved', requireAuth, (req, res) => {
   res.json({ movies: order(movies, 'movie'), events: order(events, 'event'), keys: ids.map((r) => `${r.kind}:${r.item_id}`) });
 });
 
-router.post('/saved', requireAuth, (req, res) => {
-  const kind = parseKind(req.body.kind);
-  const id = toInt(req.body.id, 'id');
+router.post(['/saved', '/users/wishlist'], requireAuth, (req, res) => {
+  const kind = parseKind(req.body?.kind ?? req.body?.item_type);
+  const id = toInt(req.body?.id ?? req.body?.item_id, 'id');
   const table = kind === 'movie' ? 'movies' : 'events';
   if (!db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id)) throw notFound(`That ${kind} does not exist`);
   db.prepare('INSERT OR IGNORE INTO saved_items (user_id, kind, item_id) VALUES (?, ?, ?)').run(req.user.id, kind, id);
   res.status(201).json({ saved: true });
 });
 
-router.delete('/saved/:kind/:id', requireAuth, (req, res) => {
-  const kind = parseKind(req.params.kind);
-  db.prepare('DELETE FROM saved_items WHERE user_id = ? AND kind = ? AND item_id = ?').run(req.user.id, kind, toInt(req.params.id, 'id'));
+router.delete(['/saved/:kind/:id', '/users/wishlist/:kind/:id', '/users/wishlist'], requireAuth, (req, res) => {
+  const kind = parseKind(req.params.kind ?? req.body?.kind ?? req.body?.item_type);
+  db.prepare('DELETE FROM saved_items WHERE user_id = ? AND kind = ? AND item_id = ?').run(req.user.id, kind, toInt(req.params.id ?? req.body?.id ?? req.body?.item_id, 'id'));
   res.json({ saved: false });
 });
 

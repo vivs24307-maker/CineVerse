@@ -1,3 +1,4 @@
+import { readRecentlyViewed } from '../lib/recentlyViewed.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -172,6 +173,7 @@ export default function Home() {
   }
 
   const [{ movies }, { movies: upcoming }, { movies: top }, { coupons }, { events, countsByType }] = data;
+  const recent = readRecentlyViewed();
   const cityName = city?.name || 'your city';
   const outings = events.filter((e) => e.type !== 'dining');
   const dining = events.filter((e) => e.type === 'dining');
@@ -195,6 +197,17 @@ export default function Home() {
           );
         })}
       </section>
+
+      {recent.length > 0 && (
+        <Rail title="Recently Viewed">
+          {recent.map((item) => (
+            <Link key={`${item.kind}:${item.slug}`} to={`/${item.kind}s/${item.slug}`} className="recent-card">
+              <Poster src={item.poster} alt="" />
+              <strong>{item.title}</strong>
+            </Link>
+          ))}
+        </Rail>
+      )}
 
       {top.length > 0 && (
         <Rail title={`Top 10 in ${cityName} this week`} sub="Ranked by tickets booked and audience ratings" link="/movies" className="rail-top">

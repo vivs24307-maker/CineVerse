@@ -241,6 +241,12 @@ coupons, food_items
 
 ---
 
+## Seat inventory and Redis
+
+Seat reads, holds, confirmation, cancellation and expiry use an async repository interface backed by SQLite. Transactions remain inside the adapter. Local development uses in-process seat notifications. Set `REDIS_URL` to a shared Redis endpoint to relay seat-change signals between API processes. All instances must point at the same booking data. Redis does not replicate SQLite files or share rate limits.
+
+The SQL adapter for PostgreSQL is still a follow-on. Separate hosts with independent SQLite files cannot safely accept bookings for the same theatre. Keep one booking database and one owner for scheduled catalogue maintenance until those operations are coordinated across instances.
+
 ## 🗺️ Ideas for next steps
 - Real payment gateway (Razorpay test mode)
 - Email / SMS tickets

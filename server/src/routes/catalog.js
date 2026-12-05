@@ -183,9 +183,14 @@ router.get('/movies/:id/shows', (req, res) => {
 router.get('/movies/:id/reviews', optionalAuth, (req, res) => {
   const movie = getMovie(req.params.id);
   const reviews = db.prepare(`
-    SELECT r.id, r.rating, r.comment, r.created_at, r.user_id, u.name AS user_name
+    SELECT r.id, r.rating, r.comment, r.created_at, r.user_id, u.name AS user_name,
+      EXISTS (
+        SELECT 1 FROM bookings b JOIN shows s ON s.id = b.show_id
+        WHERE b.user_id = r.user_id AND b.status = 'CONFIRMED' AND s.movie_id = r.movie_id
+      ) AS verified
     FROM reviews r JOIN users u ON u.id = r.user_id
     WHERE r.movie_id = ? ORDER BY r.created_at DESC LIMIT 50`).all(movie.id);
+  for (const review of reviews) review.verified = Boolean(review.verified);
   const mine = req.user ? reviews.find((r) => r.user_id === req.user.id) ?? null : null;
   res.json({ reviews, mine });
 });

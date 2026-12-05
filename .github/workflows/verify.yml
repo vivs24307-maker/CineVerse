@@ -8,6 +8,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,5 +28,8 @@ jobs:
       - run: npm ci --ignore-scripts --prefix server
       - run: npm ci --prefix client
       - run: npm test
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
+      - run: npm test --prefix client
       - run: npm run build
       - run: npm run build:demo --prefix client

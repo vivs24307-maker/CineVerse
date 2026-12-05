@@ -85,9 +85,9 @@ export function clearUnsoldFutureShows(db) {
 
 /** Remove expired seat holds. */
 export function purgeExpiredHolds(db, onShow) {
-  const expired = db.prepare('SELECT DISTINCT show_id FROM seat_holds WHERE expires_at <= ?').all(Date.now());
-  if (!expired.length) return 0;
-  const { changes } = db.prepare('DELETE FROM seat_holds WHERE expires_at <= ?').run(Date.now());
-  if (onShow) expired.forEach((r) => onShow(r.show_id));
-  return changes;
+  const expired = db.prepare('DELETE FROM seat_holds WHERE expires_at <= ? RETURNING show_id').all(Date.now());
+  if (onShow) {
+    for (const id of new Set(expired.map((row) => row.show_id))) onShow(id);
+  }
+  return expired.length;
 }

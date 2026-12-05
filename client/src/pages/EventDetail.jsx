@@ -1,3 +1,4 @@
+import { useRecentlyViewed } from '../lib/recentlyViewed.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Calendar, Clock, MapPin, ShieldCheck, Ticket, Users, CheckCircle2 } from 'lucide-react';
@@ -33,6 +34,7 @@ export default function EventDetail() {
   const [submitting, setSubmitting] = useState(false);
 
   const ev = evQ.data?.event;
+  useRecentlyViewed('event', evQ.loading ? null : ev);
 
   useEffect(() => {
     if (ev?.tiers?.length && !tierId) {

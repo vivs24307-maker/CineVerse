@@ -107,6 +107,7 @@ function loadEventAndTier(body) {
   const tierId = toInt(body.tierId, 'tier id');
   const event = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(eventId);
   if (!event || event.status === 'archived') throw notFound('Event not found');
+  if (event.status === 'sold_out') throw conflict('This event is sold out');
   const tier = db.prepare('SELECT * FROM event_tiers WHERE id = ? AND event_id = ?').get(tierId, eventId);
   if (!tier) throw notFound('Ticket tier not found');
   return { event, tier };
@@ -179,6 +180,7 @@ router.post('/bookings/:code/cancel', requireAuth, (req, res) => {
     .get(String(req.params.code).toUpperCase());
   if (!booking) throw notFound('Event booking not found');
   if (booking.user_id !== req.user.id && req.user.role !== 'admin') throw forbidden();
+  if (booking.checked_in_at) throw conflict('This ticket has already been checked in');
   if (booking.status === 'CANCELLED') throw badRequest('This booking is already cancelled');
 
   const hoursLeft = (parseLocal(booking.starts_at) - new Date()) / 36e5;
@@ -190,8 +192,9 @@ router.post('/bookings/:code/cancel', requireAuth, (req, res) => {
   const refund = Math.max(0, Math.round((booking.total - booking.convenience_fee - fee) * 100) / 100);
 
   db.transaction(() => {
-    db.prepare("UPDATE event_bookings SET status = 'CANCELLED', refund_amount = ?, cancelled_at = datetime('now') WHERE id = ?")
+    const result = db.prepare("UPDATE event_bookings SET status = 'CANCELLED', refund_amount = ?, cancelled_at = datetime('now') WHERE id = ? AND status = 'CONFIRMED' AND checked_in_at IS NULL")
       .run(refund, booking.id);
+    if (!result.changes) throw conflict('This ticket can no longer be cancelled');
     db.prepare('UPDATE event_tiers SET sold = MAX(0, sold - ?) WHERE id = ?')
       .run(booking.quantity, booking.tier_id);
   })();

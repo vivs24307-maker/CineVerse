@@ -6,7 +6,10 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { CityProvider } from './context/CityContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { SavedProvider } from './context/SavedContext.jsx';
-import './styles.css';
+import './styles/tokens.css';
+import './styles/layout.css';
+import './styles/components.css';
+import './styles/pages.css';
 import './design.css';
 import './motion/motion.css';
 

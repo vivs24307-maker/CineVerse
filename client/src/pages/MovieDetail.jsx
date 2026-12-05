@@ -1,3 +1,4 @@
+import { useRecentlyViewed } from '../lib/recentlyViewed.js';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Box, Play, Ticket } from 'lucide-react';
@@ -65,6 +66,8 @@ export default function MovieDetail() {
   };
   const movieQ = useAsync(() => api.get(`/movies/${id}?city=${citySlug}`), [id, citySlug]);
   const reviewsQ = useAsync(() => api.get(`/movies/${id}/reviews`), [id, user?.id]);
+
+  useRecentlyViewed('movie', movieQ.loading ? null : movieQ.data?.movie);
 
   if (movieQ.loading) return <Loader />;
   if (movieQ.error) return <div className="container section"><ErrorBox error={movieQ.error} /></div>;
@@ -172,7 +175,7 @@ export default function MovieDetail() {
                 {reviewsQ.data.reviews.map((r) => (
                   <div className="card review" key={r.id}>
                     <div className="row between">
-                      <strong>{r.user_name}</strong>
+                      <strong>{r.user_name}</strong>{r.verified && <span className="pill">Verified Booking</span>}
                       <span className="rating-badge"><span className="star">★</span> {r.rating}/10</span>
                     </div>
                     {r.comment && <p>{r.comment}</p>}
