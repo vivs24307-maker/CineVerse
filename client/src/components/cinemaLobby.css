@@ -111,3 +111,43 @@
   .lobby-films { grid-auto-columns: minmax(172px, 65%); }
 }
 @media (prefers-reduced-motion: reduce) { .lobby-scene { transition: none; } }
+
+.cinema-lobby.is-exploring .lobby-shade {
+  background: linear-gradient(0deg, #100d12e8, #100d1244 24%, transparent 46%);
+}
+.cinema-lobby.is-exploring .lobby-intro {
+  align-self: end;
+  margin-bottom: 15px;
+  padding-bottom: 0;
+}
+.cinema-lobby.is-exploring .lobby-intro > :not(.lobby-actions) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lobby-screen-title {
+  position: absolute;
+  z-index: 1;
+  right: clamp(18px, 5vw, 70px);
+  bottom: 22px;
+  max-width: min(40%, 30rem);
+  color: #fff2df;
+  font-size: .85rem;
+  text-align: right;
+  text-shadow: 0 1px 8px #100d12;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .lobby-screen-title {
+    top: 18px;
+    right: 20px;
+    left: 20px;
+    bottom: auto;
+    max-width: none;
+    text-align: center;
+  }
+}

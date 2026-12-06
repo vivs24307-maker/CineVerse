@@ -1,3 +1,4 @@
+import { AUDITORIUM_REVEAL_MS, buildAuditorium } from './auditoriumReveal.js';
 import * as THREE from 'three';
 import { prefersReducedMotion } from '../motion/prefs.js';
 
@@ -30,7 +31,7 @@ function posterLabel(movie) {
   return texture;
 }
 
-export function mountCinemaLobby(host, movies, { select, availability }) {
+export function mountCinemaLobby(host, movies, { select, availability, highlight }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   const { domElement: canvas } = renderer;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -53,6 +54,10 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduced = prefersReducedMotion();
   let position = reduced ? 5.4 : 8.8;
+  let exploring = false;
+  let auditorium;
+  let revealTime = null;
+  let onRevealComplete;
   let look = 0;
   let targetLook = 0;
   let verticalLook = 0;
@@ -60,6 +65,9 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
   let narrow = false;
   let lastFrame = 0;
   let hover = null;
+  let pointer = null;
+  const parallax = new THREE.Vector2();
+  const aim = new THREE.Vector2();
   let pointerStart = null;
 
   function material(color, emissive, intensity = .45) {
@@ -75,6 +83,8 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
   const carpet = material('#5f273d', '#341626');
   const frameMaterial = material('#130f16', '#130c12');
   const paint = material('#693a47', '#3e222c');
+  const terrazzo = material('#61414f', '#2b1626');
+  const inlay = material('#996542', '#503019', .85);
 
   function box(w, h, d, x, y, z, surface, parent = scene) {
     const geometry = new THREE.BoxGeometry(w, h, d);
@@ -108,8 +118,17 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
       box(.13, .5, .07, side * 5.32, .39, z + 1, paint);
     }
     box(.23, 5.1, .76, side * 4.8, 2.55, 6.5, darkWood);
+    box(.26, 4.95, .42, side * 5.12, 2.48, 2.85, darkWood);
+    box(.07, 4.65, .08, side * 4.98, 2.4, 3.07, inlay);
+    box(.065, .025, 18, side * 2.8, .027, -1.5, terrazzo);
+    box(.055, .025, 18, side * 3.95, .027, -1.5, terrazzo);
+    for (let z = -9; z <= 7; z += 1.6) {
+      box(3.47, .018, .026, side * 3.64, .018, z, terrazzo);
+    }
     box(.07, 4.85, .06, side * 4.67, 2.55, 6.92, brass);
   }
+  box(10.6, .34, .46, 0, 4.83, 2.85, darkWood);
+  box(10.2, .038, .07, 0, 4.64, 3.09, inlay);
   for (let z = -8; z < 8; z += 3) {
     box(10.6, .18, .18, 0, 4.99, z, darkWood);
     box(2.1, .04, .035, 0, 4.87, z, goldGlow);
@@ -149,6 +168,26 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
     finishPoster(poster, movie);
   });
 
+  // Lit display cases on both side walls make the foreground move faster than
+  // the main poster wall during the camera push and when visitors look around.
+  [movies[0], movies.at(-1)].forEach((movie, index) => {
+    const side = index === 0 ? -1 : 1;
+    const display = new THREE.Group();
+    display.position.set(side * 5.16, 2.36, -3.6);
+    display.rotation.y = -side * Math.PI / 2;
+    scene.add(display);
+    box(1.77, 2.65, .13, 0, 0, 0, brass, display);
+    box(1.64, 2.51, .13, 0, 0, .09, frameMaterial, display);
+    box(1.5, .045, .11, 0, -1.34, .09, goldGlow, display);
+    const original = posters.find((poster) => poster.userData.movie === movie);
+    const poster = new THREE.Mesh(original.geometry, original.material);
+    poster.scale.setScalar(.91);
+    poster.position.z = .17;
+    poster.userData.movie = movie;
+    display.add(poster);
+    posters.push(poster);
+  });
+
   const ray = new THREE.Raycaster();
   const coords = new THREE.Vector2();
   function posterAt(event) {
@@ -164,15 +203,39 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
     if (!visible || disposed || contextLost) return;
     const dt = lastFrame ? Math.min((now - lastFrame) / 1_000, .05) : .016;
     lastFrame = now;
+    if (revealTime !== null) {
+      const previous = revealTime;
+      revealTime = reduced ? AUDITORIUM_REVEAL_MS : Math.min(revealTime + dt * 1000, AUDITORIUM_REVEAL_MS);
+      auditorium.draw(renderer, camera, revealTime / AUDITORIUM_REVEAL_MS);
+      if (revealTime < AUDITORIUM_REVEAL_MS) requestFrame();
+      else {
+        lastFrame = 0;
+        if (previous < AUDITORIUM_REVEAL_MS) onRevealComplete?.();
+      }
+      return;
+    }
     const speed = reduced ? 1000 : 4.5;
-    position = THREE.MathUtils.damp(position, 5.4, speed, dt);
+    const destination = exploring ? -.5 : 5.4;
+    position = reduced ? destination : THREE.MathUtils.damp(position, destination, speed * .55, dt);
     look = THREE.MathUtils.damp(look, targetLook, speed * 1.5, dt);
     verticalLook = THREE.MathUtils.damp(verticalLook, targetVertical, speed * 1.5, dt);
-    camera.position.set(look * .20, 2.16, position);
-    camera.lookAt((narrow ? 0 : -2.4) + look, (narrow ? -1.35 : 1.95) + verticalLook, -9);
-    for (const poster of posters) poster.material.color.set(poster === hover ? '#ffffff' : '#e8ded9');
+    parallax.x = THREE.MathUtils.damp(parallax.x, aim.x, speed, dt);
+    parallax.y = THREE.MathUtils.damp(parallax.y, aim.y, speed, dt);
+    camera.position.set((look + parallax.x) * .20, 2.16, position);
+    const progress = THREE.MathUtils.clamp((5.4 - position) / 5.9, 0, 1);
+    const aimX = narrow ? 0 : THREE.MathUtils.lerp(-2.4, 0, progress);
+    const aimY = THREE.MathUtils.lerp(narrow ? -1.35 : 1.95, 1.55, progress);
+    camera.lookAt(aimX + look + parallax.x, aimY + verticalLook + parallax.y, -9);
+    camera.updateMatrixWorld();
+    const next = pointer && !pointerStart ? posterAt(pointer) : null;
+    if (next !== hover) {
+      hover = next;
+      canvas.style.cursor = hover ? 'pointer' : '';
+      highlight(hover?.userData.movie ?? null);
+    }
+    for (const poster of posters) poster.material.color.set(poster.userData.movie === hover?.userData.movie ? '#ffffff' : '#d0c3bd');
     renderer.render(scene, camera);
-    if (Math.abs(position - 5.4) > .013 || Math.abs(look - targetLook) > .012 || Math.abs(verticalLook - targetVertical) > .012) requestFrame();
+    if (Math.abs(position - destination) > .013 || Math.abs(look - targetLook) > .012 || Math.abs(verticalLook - targetVertical) > .012 || parallax.distanceTo(aim) > .002) requestFrame();
     else lastFrame = 0;
   }
 
@@ -192,12 +255,13 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
   }
 
   function down(event) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (revealTime !== null || event.button !== 0 || !event.isPrimary) return;
     pointerStart = { id: event.pointerId, x: event.clientX, y: event.clientY, look: targetLook, vertical: targetVertical, dragged: false };
     canvas.setPointerCapture(event.pointerId);
   }
 
   function move(event) {
+    if (revealTime !== null) return;
     if (pointerStart?.id === event.pointerId) {
       const x = event.clientX - pointerStart.x;
       const y = event.clientY - pointerStart.y;
@@ -209,12 +273,14 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
       }
       return;
     }
-    const next = event.pointerType === 'mouse' ? posterAt(event) : null;
-    if (next !== hover) {
-      hover = next;
-      canvas.style.cursor = hover ? 'pointer' : '';
-      requestFrame();
+    if (event.pointerType !== 'mouse') return;
+    pointer = { clientX: event.clientX, clientY: event.clientY };
+    const rect = canvas.getBoundingClientRect();
+    if (!reduced && rect.width && rect.height) {
+      aim.set(((event.clientX - rect.left) / rect.width - .5) * .88,
+        (.5 - (event.clientY - rect.top) / rect.height) * .4);
     }
+    requestFrame();
   }
 
   function up(event) {
@@ -225,14 +291,18 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
   }
 
   function leave() {
-    hover = null;
-    canvas.style.cursor = '';
+    pointer = null;
+    aim.set(0, 0);
     requestFrame();
   }
   function cancel() { pointerStart = null; }
   function motionChanged(event) {
     reduced = event.matches;
-    if (reduced) position = 5.4;
+    if (reduced) {
+      position = exploring ? -.5 : 5.4;
+      aim.set(0, 0);
+      parallax.set(0, 0);
+    }
     requestFrame();
   }
   function lost(event) {
@@ -264,6 +334,34 @@ export function mountCinemaLobby(host, movies, { select, availability }) {
   canvas.addEventListener('webglcontextrestored', restored);
 
   return {
+    enterAuditorium(onComplete) {
+      auditorium ??= buildAuditorium(geometries, materials);
+      revealTime = 0;
+      onRevealComplete = onComplete;
+      pointerStart = null;
+      pointer = null;
+      hover = null;
+      canvas.style.cursor = 'default';
+      requestFrame();
+    },
+    skipAuditorium() {
+      if (revealTime === null || revealTime >= AUDITORIUM_REVEAL_MS) return;
+      revealTime = AUDITORIUM_REVEAL_MS;
+      requestFrame();
+      onRevealComplete?.();
+    },
+    leaveAuditorium() {
+      revealTime = null;
+      onRevealComplete = null;
+      canvas.style.cursor = '';
+      requestFrame();
+    },
+    setExploring(value) {
+      exploring = value;
+      targetLook = 0;
+      targetVertical = 0;
+      requestFrame();
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);

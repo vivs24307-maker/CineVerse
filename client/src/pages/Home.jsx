@@ -169,10 +169,10 @@ export default function Home() {
   const lobbyFilms = useMemo(() => data?.[0].movies.slice(0, 4) || [], [data]);
 
   if (loading) {
-    return (<><CinemaLobby movies={lobbyFilms} /><SectionSkeleton count={6} /></>);
+    return (<><CinemaLobby movies={lobbyFilms} citySlug={citySlug} /><SectionSkeleton count={6} /></>);
   }
   if (error) {
-    return <><CinemaLobby movies={lobbyFilms} /><div className="container section"><ErrorBox error={error} onRetry={reload} /></div></>;
+    return <><CinemaLobby movies={lobbyFilms} citySlug={citySlug} /><div className="container section"><ErrorBox error={error} onRetry={reload} /></div></>;
   }
 
   const [{ movies }, { movies: upcoming }, { movies: top }, { coupons }, { events, countsByType }] = data;
@@ -184,7 +184,7 @@ export default function Home() {
 
   return (
     <div className="home">
-      <CinemaLobby movies={lobbyFilms} />
+      <CinemaLobby movies={lobbyFilms} citySlug={citySlug} />
       <Spotlight movies={movies.slice(0, 6)} citySlug={citySlug} />
 
       <section className="container explore" data-reveal="stagger">
