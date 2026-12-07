@@ -431,3 +431,32 @@ h1, h2 { text-wrap: balance; }
   .spotlight .save-glass { position: absolute; top: 18px; right: 18px; height: 40px; min-width: 40px; padding: 0; border-radius: 50%; }
   .spot-actions .btn-lg { flex: 1 1 0; }
 }
+
+/* ---------------------------------------------------------------- free flight & tour controls */
+.flight-panel { position: absolute; left: 18px; top: 118px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.flight-toggle {
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 10px; font-size: 0.82rem; font-weight: 700;
+  color: #fff; background: rgba(18, 16, 20, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(12px);
+}
+.flight-toggle.on { background: linear-gradient(135deg, #ff8a2e, #e8285a); border-color: transparent; box-shadow: 0 6px 18px rgba(255, 120, 50, 0.35); }
+.flight-pad { display: grid; grid-template-columns: repeat(1, 36px); gap: 6px; padding: 6px; border-radius: 12px; background: rgba(18, 16, 20, 0.72); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(12px); }
+.flight-pad button { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; color: #f3e9e1; background: rgba(255, 255, 255, 0.06); touch-action: none; user-select: none; }
+.flight-pad button:hover { background: rgba(255, 138, 46, 0.25); color: #fff; }
+.flight-pad button:active { background: rgba(255, 138, 46, 0.5); }
+.tour-btn.on { background: rgba(255, 138, 46, 0.25); border-color: #ff8a2e; }
+.mode-tour .stage-legend, .mode-tour .eticket { opacity: 0.35; transition: opacity 0.4s; }
+.mode-tour .stage-legend:hover, .mode-tour .eticket:hover { opacity: 1; }
+@media (max-width: 900px) {
+  .flight-panel { top: auto; bottom: 150px; left: 10px; }
+  .flight-pad { grid-template-columns: repeat(5, 34px); }
+  .flight-pad button { width: 34px; height: 34px; }
+  .tour-btn span, .hide-phone { display: none; }
+  .stage:has(.eticket) .flight-panel { display: none; }
+}
+@media (max-width: 480px) {
+  .stage-title { min-width: 72px; }
+  .stage-tools { gap: 5px; }
+  .stage-tools .stage-btn { height: 36px; padding: 0 10px; }
+  .stage-tools .stage-btn[title="House lights"] { display: none; }
+  .stage-party span { min-width: 20px; }
+}

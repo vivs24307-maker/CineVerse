@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CinemaScene, webglAvailable } from '../three/CinemaScene.js';
-import { bestSeats, buildHall, timeOfDay, upgradeOffer } from '../three/hallLayout.js';
+import { bestSeats, buildHall, upgradeOffer } from '../three/hallLayout.js';
+import { Plane, Plus, Minus, ChevronUp, ChevronDown, Home, Route, Maximize2, Minimize2, Square } from 'lucide-react';
 import { fmtDate, fmtTime, inr } from '../utils.js';
 
 const PERKS = {
@@ -55,7 +56,7 @@ export default function SeatStage({
       scene = new CinemaScene(mountRef.current, {
         hall,
         movie: { title: show.movie.title, posterUrl: show.movie.poster_url },
-        time: timeOfDay(show.starts_at),
+        showTime: fmtTime(show.starts_at),
         formatPrice: inr,
         onSeatClick: (seat) => handlers.current.seat(seat),
         onBlockClick: (block) => scene.flyToBlock(block.id),
@@ -150,8 +151,31 @@ export default function SeatStage({
     setVip(null);
   };
 
+  // Full screen for the whole 3D stage
+  const stageRef = useRef(null);
+  const [isFull, setIsFull] = useState(false);
+  useEffect(() => {
+    const onChange = () => setIsFull(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else stageRef.current?.requestFullscreen?.().catch(() => notify('Full screen is not available in this browser'));
+  };
+
+  // Press-and-hold flight buttons (they keep moving while held, like the keyboard keys)
+  const hold = (dir) => ({
+    onPointerDown: (e) => { e.preventDefault(); sceneRef.current?.setHeld(dir, true); },
+    onPointerUp: () => sceneRef.current?.setHeld(dir, false),
+    onPointerLeave: () => sceneRef.current?.setHeld(dir, false),
+    onPointerCancel: () => sceneRef.current?.setHeld(dir, false),
+  });
+
   const hint = disabled ? 'Bookings are closed for this show — you can still look around'
-    : mode === 'overview' ? 'Hover a block to see its price · click to fly in · drag to orbit'
+    : mode === 'tour' ? 'Touring the auditorium… click or press any arrow key to take the controls'
+      : mode === 'free' ? 'Free flight · drag to look · W A S D or arrows to fly · E / Q up and down · click a seat to pick it'
+    : mode === 'overview' ? 'Hover a block to see its price · click to fly in · drag to look around · WASD to fly'
       : mode === 'block' ? (selected.length ? 'Tap more seats, or sit down to check the view' : 'Pick your seats · scroll to zoom · drag to look around')
         : vip ? `This is the ${vip.category} view. Take it, or keep your seats.`
           : hall.features.fourDX ? '4DX: your seat moves with the film. Move the mouse to look around.'
@@ -160,7 +184,7 @@ export default function SeatStage({
                 : 'This is exactly what you will see. Move the mouse to look around.';
 
   return (
-    <div className={`stage mode-${mode} ${lightsOff ? 'lights-off' : ''}`}>
+    <div className={`stage mode-${mode} ${lightsOff ? 'lights-off' : ''}`} ref={stageRef}>
       <div className="stage-mount" ref={mountRef} />
 
       <header className="stage-top">
@@ -179,7 +203,13 @@ export default function SeatStage({
           <button className={`stage-btn ${lightsOff ? 'on' : ''}`} onClick={() => setLightsOff((v) => !v)} title="House lights">
             {lightsOff ? '🌙' : '💡'}
           </button>
+          <button className={`stage-btn tour-btn ${mode === 'tour' ? 'on' : ''}`} onClick={() => (mode === 'tour' ? sceneRef.current?.stopTour() : sceneRef.current?.startTour())} title="Fly through the whole auditorium">
+            {mode === 'tour' ? <Square size={15} /> : <Route size={16} />} <span>{mode === 'tour' ? 'Stop tour' : 'Tour the hall'}</span>
+          </button>
           {onClassicView && <button className="stage-btn" onClick={onClassicView} title="Classic 2D seat map">2D</button>}
+          <button className="stage-btn round hide-phone" onClick={toggleFull} aria-label={isFull ? 'Exit full screen' : 'Full screen'} title="Full screen">
+            {isFull ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
         </div>
       </header>
 
@@ -194,7 +224,24 @@ export default function SeatStage({
           </>
         )}
         {mode === 'pov' && <><i>›</i><button className="here">👁 Your view</button></>}
+        {mode === 'free' && <><i>›</i><button className="here">✈ Free flight</button></>}
+        {mode === 'tour' && <><i>›</i><button className="here">🎬 Tour</button></>}
       </nav>
+
+      {mode !== 'pov' && (
+        <div className="flight-panel" role="group" aria-label="Fly through the auditorium">
+          <button className={`flight-toggle ${mode === 'free' ? 'on' : ''}`} onClick={() => (mode === 'free' ? sceneRef.current?.flyToOverview() : sceneRef.current?.enterFree())} aria-pressed={mode === 'free'}>
+            <Plane size={15} /> Free flight
+          </button>
+          <div className="flight-pad">
+            <button {...hold('f')} aria-label="Fly forward" title="Forward (W)"><Plus size={16} /></button>
+            <button {...hold('b')} aria-label="Fly back" title="Back (S)"><Minus size={16} /></button>
+            <button {...hold('u')} aria-label="Fly up" title="Up (E)"><ChevronUp size={16} /></button>
+            <button {...hold('d')} aria-label="Fly down" title="Down (Q)"><ChevronDown size={16} /></button>
+            <button onClick={() => sceneRef.current?.flyToOverview()} aria-label="Back to the start view" title="Start view"><Home size={15} /></button>
+          </div>
+        </div>
+      )}
 
       <div className="stage-legend">
         {hall.categories.map((c) => (

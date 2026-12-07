@@ -130,7 +130,8 @@ export function buildHall(layout, { format = '' } = {}) {
   const topY = y;
   const hall = {
     seats, seatById, blocks, rows: rowInfo, screen, halfW, zBack, topY, features,
-    wallH: Math.max(topY + 4.6, screen.bottom + screen.h + 1.4),
+    // a real ceiling over everything: room for the projection platform at the back and air above the screen
+    wallH: Math.max(topY + 5.2, screen.bottom + screen.h + 2.1),
     center: { x: 0, y: topY * 0.35, z: zBack * 0.52 },
     radius: Math.hypot(halfW, zBack / 2) + 1.5,
     categories: layout.categories.map((c) => ({ name: c.name, price: c.price, color: tierOf(c.name).color })),

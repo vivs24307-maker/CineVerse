@@ -13,10 +13,15 @@ a payments flow, QR tickets and an admin dashboard.
 
 Choosing seats happens inside a real-time 3D cinema hall (three.js / WebGL — nothing to install, it runs in the browser):
 
-1. **Whole venue from above** – you arrive over the cinema in its park (lawn, paths, trees, sun shadows) with the
-   roof off, looking straight into the hall. Every block lights up with its **price and seats left**
-   as you move the mouse. Drag to orbit, scroll to zoom. The sky follows the show time: daylight for
-   matinees, sunset for early-evening shows, and a moonlit park with lamp posts for night shows.
+1. **A real auditorium** – you walk in at the back of a closed, realistic hall: coffered ceiling with beams, light
+   lines and downlights, fabric wall panels with warm LED strips, wall-mounted line-array speakers, red velvet curtains
+   around the framed screen, a wall clock showing your show time, a reel-to-reel projector on a lit platform, brass
+   handrails and step lights on the stairs, patterned carpet, real reflections and a soft glow on every light.
+   Every block lights up with its **price and seats left** as you move the mouse.
+   - **Free flight**: drag to look around, `W A S D` / arrow keys to fly, `E` / `Q` up and down, or use the on-screen
+     `+ − ↑ ↓` buttons (hold to keep moving). You can't fly through walls, the floor or the ceiling.
+   - **Tour the hall**: one click flies the camera through the whole auditorium — down the side stairs, to the stage,
+     a look back at the seating, past the projector — and back. Click or press a key to take over at any time.
 2. **Fly into a block** – one click and the camera glides down into that block. Pick seats one by one;
    each seat shows its row, number, price and a **view score** (how centred / how far / how much you look up).
 3. **The ticket shows your exact view** – the moment you pick a seat, a ticket appears with a picture rendered
