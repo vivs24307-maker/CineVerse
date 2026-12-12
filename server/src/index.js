@@ -1,3 +1,4 @@
+import { startCatalogueSync } from './lib/catalogueSync.js';
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { db } from './db.js';
@@ -20,11 +21,13 @@ setInterval(() => {
   seatInventory.expireHolds().then((shows) => shows.forEach(notifySeats)).catch((error) => console.error('Could not expire seat holds:', error));
 }, 30_000).unref();
 
+const stopCatalogueSync = startCatalogueSync(db);
 const server = createApp().listen(config.port, () => {
   console.log(`🍿 CineVerse API running on http://localhost:${config.port}`);
 });
 
 function shutdown() {
+  stopCatalogueSync();
   stopSeatEvents();
   server.close();
   server.closeAllConnections();

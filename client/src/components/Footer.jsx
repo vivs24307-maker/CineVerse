@@ -34,6 +34,13 @@ export default function Footer() {
           </div>
         </div>
       </div>
+      <section className="container footer-bottom" aria-label="Credits">
+        <a href="https://www.themoviedb.org" aria-label="The Movie Database">
+          <img src="https://www.themoviedb.org/assets/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg"
+            alt="TMDB" width="52" height="38" loading="lazy" />
+        </a>
+        <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+      </section>
       <div className="container footer-bottom">
         <span>© {new Date().getFullYear()} CineVerse</span>
         <span>Payments are simulated — no real money is charged.</span>

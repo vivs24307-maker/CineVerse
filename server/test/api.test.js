@@ -8,7 +8,7 @@ const { db, openDb } = await import('../src/db.js');
 const { seed } = await import('../src/seed.js');
 const { createApp } = await import('../src/app.js');
 const { config, resolveJwtSecret } = await import('../src/config.js');
-const { syncTmdbMovies } = await import('../src/lib/tmdb.js');
+const { refreshCatalogue } = await import('../src/lib/catalogueSync.js');
 
 const app = createApp();
 // Each agent keeps its own cookie jar, i.e. behaves like one signed-in browser.
@@ -411,9 +411,20 @@ test('mumbai has 15 real cinemas and TMDB live sync upserts movies with posters 
     },
   });
 
-  const synced = await syncTmdbMovies(db, { apiKey: 'test-key', fetchImpl: mockFetch });
+  const futureShow = db.prepare('SELECT id, movie_id FROM shows ORDER BY starts_at DESC LIMIT 1').get();
+  const pendingSync = refreshCatalogue(db, { apiKey: 'test-key', fetchImpl: mockFetch });
+  await assert.rejects(refreshCatalogue(db, { apiKey: 'test-key', fetchImpl: mockFetch }), /already running/);
+  const synced = await pendingSync;
   assert.equal(synced.inserted, 1);
-  assert.ok(synced.newShows > 0);
+  const syncStatus = (await admin.get('/api/admin/tmdb-status').expect(200)).body;
+  assert.ok(Number.isFinite(Date.parse(syncStatus.lastSuccessfulSync)));
+  assert.equal(syncStatus.running, false);
+  const repeated = await refreshCatalogue(db, { apiKey: 'test-key', fetchImpl: mockFetch });
+  assert.equal(repeated.inserted, 0);
+  assert.equal(repeated.updated, 1);
+  assert.deepEqual(db.prepare('SELECT id, movie_id FROM shows WHERE id = ?').get(futureShow.id), futureShow);
+  const listing = await request(app).get('/api/movies?city=mumbai').expect(200);
+  assert.ok(listing.body.movies.some((movie) => movie.slug === 'live-theatre-hit'));
 
   const movieRes = await request(app).get('/api/movies/live-theatre-hit');
   assert.equal(movieRes.status, 200);

@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { badRequest } from './errors.js';
-import { ensureShows, clearUnsoldFutureShows } from './shows.js';
+import { ensureShows } from './shows.js';
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const IMG_POSTER = 'https://image.tmdb.org/t/p/w500';
@@ -27,16 +27,17 @@ const slugify = (s) =>
     .replace(/[\s_-]+/g, '-');
 
 /** Upsert a normalized list of movie objects into SQLite and schedule shows for now_showing films. */
-export function upsertMoviesToDb(db, movies) {
+export function upsertMoviesToDb(db, movies, region = 'IN') {
   let inserted = 0;
   let updated = 0;
 
-  const findBySlug = db.prepare('SELECT id FROM movies WHERE slug = ?');
+  const findBySlug = db.prepare('SELECT id, tmdb_id, release_date FROM movies WHERE slug = ?');
+  const findByTmdbId = db.prepare('SELECT id FROM movies WHERE tmdb_id = ?');
   const ins = db.prepare(`
     INSERT INTO movies (title, slug, genres, languages, duration_min, certificate, release_date, description,
-                        director, cast_list, poster_url, backdrop_url, trailer_url, status, tagline, featured, has_3d)
+                        director, cast_list, poster_url, backdrop_url, trailer_url, status, tagline, featured, has_3d, tmdb_id, tmdb_region)
     VALUES (@title, @slug, @genres, @languages, @duration_min, @certificate, @release_date, @description,
-            @director, @cast_list, @poster_url, @backdrop_url, @trailer_url, @status, @tagline, 0, @has_3d)
+            @director, @cast_list, @poster_url, @backdrop_url, @trailer_url, @status, @tagline, 0, @has_3d, @tmdb_id, @tmdb_region)
   `);
   const upd = db.prepare(`
     UPDATE movies
@@ -45,16 +46,24 @@ export function upsertMoviesToDb(db, movies) {
         poster_url = COALESCE(@poster_url, poster_url),
         backdrop_url = COALESCE(@backdrop_url, backdrop_url),
         trailer_url = COALESCE(@trailer_url, trailer_url),
-        status = @status, tagline = COALESCE(@tagline, tagline)
+        status = @status, tagline = COALESCE(@tagline, tagline), tmdb_id = @tmdb_id, tmdb_region = @tmdb_region
     WHERE id = @id
   `);
 
   db.transaction(() => {
     for (const m of movies) {
-      const slug = slugify(m.title);
-      if (!slug) continue;
+      if (!Number.isSafeInteger(m.tmdb_id) || !m.title?.trim()) continue;
+      let slug = slugify(m.title) || `movie-${m.tmdb_id}`;
+      const sameSlug = findBySlug.get(slug);
+      const existing = findByTmdbId.get(m.tmdb_id) || (
+        sameSlug && !sameSlug.tmdb_id && (!sameSlug.release_date || !m.release_date
+          || sameSlug.release_date.slice(0, 4) === m.release_date.slice(0, 4)) ? sameSlug : null
+      );
+      if (sameSlug && !existing) slug = `${slug}-tmdb-${m.tmdb_id}`;
       const payload = {
         title: m.title,
+        tmdb_id: m.tmdb_id,
+        tmdb_region: region,
         slug,
         genres: JSON.stringify(m.genres?.length ? m.genres : ['Drama']),
         languages: JSON.stringify(m.languages?.length ? m.languages : ['Hindi', 'English']),
@@ -71,7 +80,6 @@ export function upsertMoviesToDb(db, movies) {
         tagline: m.tagline || null,
         has_3d: m.has_3d ? 1 : 0,
       };
-      const existing = findBySlug.get(slug);
       if (existing) {
         upd.run({ ...payload, id: existing.id });
         updated += 1;
@@ -82,7 +90,6 @@ export function upsertMoviesToDb(db, movies) {
     }
   })();
 
-  if (inserted > 0) clearUnsoldFutureShows(db);
   const newShows = ensureShows(db);
   return { inserted, updated, newShows, totalProcessed: inserted + updated };
 }
@@ -90,12 +97,14 @@ export function upsertMoviesToDb(db, movies) {
 async function tmdbGet(path, apiKey, fetchImpl) {
   const sep = path.includes('?') ? '&' : '?';
   const url = `${TMDB_BASE}${path}${sep}api_key=${encodeURIComponent(apiKey)}`;
-  const res = await fetchImpl(url);
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw badRequest(`TMDB API error (${res.status}): ${text.slice(0, 120) || 'Check your TMDB_API_KEY'}`);
+  try {
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(12_000) });
+    if (!res.ok) throw badRequest(`TMDB returned HTTP ${res.status}. Check your key or retry later.`);
+    return await res.json();
+  } catch (error) {
+    if (error.status) throw error;
+    throw badRequest('Could not reach TMDB. Try again later.');
   }
-  return res.json();
 }
 
 /** Fetch live now_playing + upcoming movies (with HD posters, backdrops & YouTube trailers) from TMDB. */
@@ -119,6 +128,10 @@ export async function syncTmdbMovies(
     ...(nowPlaying.results || []).slice(0, limit).map((r) => ({ ...r, _status: 'now_showing' })),
     ...(upcoming.results || []).slice(0, Math.max(2, Math.floor(limit / 2))).map((r) => ({ ...r, _status: 'coming_soon' })),
   ];
+
+  if (!Array.isArray(nowPlaying.results) || !Array.isArray(upcoming.results)) {
+    throw badRequest('TMDB returned an unexpected catalogue response');
+  }
 
   // Deduplicate by TMDB id
   const seen = new Set();
@@ -145,6 +158,7 @@ export async function syncTmdbMovies(
 
       return {
         title: item.title,
+        tmdb_id: item.id,
         genres,
         languages: langName === 'English' ? ['English', 'Hindi'] : [langName, 'Hindi'],
         duration_min: detail?.runtime || 135,
@@ -163,5 +177,13 @@ export async function syncTmdbMovies(
     }),
   );
 
-  return upsertMoviesToDb(db, normalized);
+  return db.transaction(() => {
+    const result = upsertMoviesToDb(db, normalized, region);
+    db.prepare('UPDATE movies SET tmdb_current = 0 WHERE tmdb_region = ? AND tmdb_current = 1').run(region);
+    const markCurrent = db.prepare('UPDATE movies SET tmdb_current = 1 WHERE tmdb_id = ? AND tmdb_region = ?');
+    for (const movie of normalized) {
+      if (Number.isSafeInteger(movie.tmdb_id) && movie.title?.trim()) markCurrent.run(movie.tmdb_id, region);
+    }
+    return result;
+  })();
 }

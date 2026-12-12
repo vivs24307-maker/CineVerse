@@ -10,7 +10,7 @@ import { cleanString, requireFields, toInt } from '../lib/validate.js';
 import { parseLocal } from '../lib/time.js';
 import { formatLabel, techFactor } from '../lib/formats.js';
 import { config } from '../config.js';
-import { syncTmdbMovies } from '../lib/tmdb.js';
+import { catalogueSyncStatus, refreshCatalogue } from '../lib/catalogueSync.js';
 
 const router = Router();
 router.use(requireAdmin);
@@ -234,14 +234,14 @@ router.patch('/coupons/:code', (req, res) => {
 /* ----------------------------- Live TMDB Sync ----------------------------- */
 
 router.get('/tmdb-status', (_req, res) => {
-  res.json({ configured: Boolean(config.tmdbApiKey) });
+  res.json(catalogueSyncStatus(db));
 });
 
 router.post('/sync-tmdb', async (req, res) => {
   const apiKey = cleanString(req.body?.apiKey || config.tmdbApiKey, 120);
   const region = cleanString(req.body?.region || 'IN', 5).toUpperCase() || 'IN';
   const limit = Math.min(20, Math.max(1, Number(req.body?.limit) || 10));
-  const result = await syncTmdbMovies(db, { apiKey, region, limit });
+  const result = await refreshCatalogue(db, { apiKey, region, limit });
   res.json({ ok: true, ...result });
 });
 

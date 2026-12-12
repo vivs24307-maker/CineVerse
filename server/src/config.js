@@ -22,6 +22,15 @@ export function resolveJwtSecret(env = process.env) {
 const isProd = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test';
 
+function finiteHours(value) {
+  if (!value?.trim()) return 6;
+  const hours = Number(value);
+  if (!Number.isFinite(hours) || (hours !== 0 && (hours < 1 || hours > 168))) {
+    throw new Error('TMDB_SYNC_HOURS must be 0 (disabled) or between 1 and 168 hours');
+  }
+  return hours;
+}
+
 export const config = {
   port: Number(process.env.PORT) || 5000,
   jwtSecret: resolveJwtSecret(),
@@ -29,6 +38,7 @@ export const config = {
   dbFile: process.env.DB_FILE || path.join(__dirname, '..', 'data', 'cineverse.db'),
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   redisUrl: (process.env.REDIS_URL || '').trim(),
+  tmdbSyncHours: finiteHours(process.env.TMDB_SYNC_HOURS),
   tmdbApiKey: (process.env.TMDB_API_KEY || '').trim(),
   isProd,
   isTest,

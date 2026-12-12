@@ -230,6 +230,10 @@ function migrate(db) {
     if (!columns(table).includes('checked_in_at')) db.exec(`ALTER TABLE ${table} ADD COLUMN checked_in_at TEXT`);
   }
   const movieCols = columns('movies');
+  if (!movieCols.includes('tmdb_id')) db.exec('ALTER TABLE movies ADD COLUMN tmdb_id INTEGER');
+  if (!movieCols.includes('tmdb_region')) db.exec('ALTER TABLE movies ADD COLUMN tmdb_region TEXT');
+  if (!movieCols.includes('tmdb_current')) db.exec('ALTER TABLE movies ADD COLUMN tmdb_current INTEGER NOT NULL DEFAULT 1');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_movies_tmdb ON movies(tmdb_id)');
   if (!movieCols.includes('tagline')) db.exec('ALTER TABLE movies ADD COLUMN tagline TEXT');
   if (!movieCols.includes('featured')) db.exec('ALTER TABLE movies ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
   if (!movieCols.includes('has_3d')) db.exec('ALTER TABLE movies ADD COLUMN has_3d INTEGER NOT NULL DEFAULT 0');

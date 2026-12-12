@@ -157,16 +157,17 @@ export default function Home() {
   const { user } = useAuth();
   const { data, loading, error, reload } = useAsync(
     () => Promise.all([
-      api.get(`/movies${qs({ city: citySlug, sort: 'popular' })}`),
-      api.get('/movies?status=coming_soon'),
+      api.get(`/movies${qs({ source: 'live', city: citySlug, sort: 'popular' })}`),
+      api.get('/movies?status=coming_soon&source=live'),
       api.get(`/trending${qs({ city: citySlug })}`),
       api.get('/offers'),
       api.get(`/events${qs({ city: citySlug, sort: 'date' })}`).catch(() => ({ events: [], countsByType: {} })),
+      api.get('/movies?source=demo').catch(() => ({ movies: [] })),
     ]),
     [citySlug],
   );
 
-  const lobbyFilms = useMemo(() => data?.[0].movies.slice(0, 4) || [], [data]);
+  const lobbyFilms = useMemo(() => (data?.[0].movies.length ? data[0].movies : data?.[5].movies || []).slice(0, 4), [data]);
 
   if (loading) {
     return (<><CinemaLobby movies={lobbyFilms} citySlug={citySlug} /><SectionSkeleton count={6} /></>);
@@ -225,7 +226,7 @@ export default function Home() {
         </Rail>
       )}
 
-      <Rail title="Now showing" sub={`${movies.length} films playing near you`} link="/movies">
+      <Rail title="Now showing" sub={`${movies.length} films in the catalogue`} link="/movies">
         {movies.map((m) => <MovieCard key={m.id} movie={m} />)}
       </Rail>
 

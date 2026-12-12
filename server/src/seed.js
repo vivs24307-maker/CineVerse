@@ -39,7 +39,12 @@ export function seed(db, { reset = false, demoAccounts = !config.isProd } = {}) 
       for (const s of t.screens) insScreen.run(tid, s.name, s.format, JSON.stringify(s.layout));
     }
 
-    for (const m of data.movies) insertMovie(db, m);
+    const findMovie = db.prepare('SELECT id FROM movies WHERE slug = ?');
+    const movieIds = data.movies.map((movie) => {
+      const slug = slugify(movie.title);
+      if (!findMovie.get(slug)) insertMovie(db, movie);
+      return findMovie.get(slug).id;
+    });
 
     const insFood = db.prepare('INSERT INTO food_items (name, category, price, emoji, veg) VALUES (?, ?, ?, ?, ?)');
     for (const f of data.foodItems) insFood.run(f.name, f.category, f.price, f.emoji, f.veg ?? 1);
@@ -67,7 +72,9 @@ export function seed(db, { reset = false, demoAccounts = !config.isProd } = {}) 
         [10, 9, 'Restart. Such an inspiring story.'],
         [5, 8, 'Funny and scary at the same time.'],
       ];
-      for (const [movieId, rating, comment] of starters) insReview.run(movieId, demoId, rating, comment);
+      for (const [movieNumber, rating, comment] of starters) {
+        insReview.run(movieIds[movieNumber - 1], demoId, rating, comment);
+      }
     }
   })();
 

@@ -30,9 +30,11 @@ function cityBySlug(slug) {
 /* ----------------------------- Movies ----------------------------- */
 
 router.get('/movies', (req, res) => {
-  const { status = 'now_showing', genre, language, q, city, sort = 'popular' } = req.query;
+  const { status = 'now_showing', source, genre, language, q, city, sort = 'popular' } = req.query;
   const where = [];
   const params = {};
+  if (source === 'live') where.push("m.tmdb_region = 'IN' AND m.tmdb_current = 1");
+  if (source === 'demo') where.push('m.tmdb_id IS NULL');
 
   if (status !== 'all') {
     where.push('m.status = @status');
@@ -54,14 +56,14 @@ router.get('/movies', (req, res) => {
   }
   if (city && status === 'now_showing') {
     const c = cityBySlug(city);
-    where.push(`EXISTS (SELECT 1 FROM shows s JOIN screens sc ON sc.id = s.screen_id JOIN theatres t ON t.id = sc.theatre_id
-                        WHERE s.movie_id = m.id AND t.city_id = @cityId AND s.starts_at >= @now)`);
+    where.push(`(m.tmdb_region = 'IN' OR EXISTS (SELECT 1 FROM shows s JOIN screens sc ON sc.id = s.screen_id JOIN theatres t ON t.id = sc.theatre_id
+                        WHERE s.movie_id = m.id AND t.city_id = @cityId AND s.starts_at >= @now))`);
     params.cityId = c.id;
     params.now = toLocalDateTime();
   }
 
   const order = {
-    popular: 'm.featured DESC, votes DESC, rating DESC, m.id ASC',
+    popular: "m.featured DESC, (m.tmdb_region = 'IN') DESC, votes DESC, rating DESC, m.id ASC",
     rating: 'rating DESC NULLS LAST, votes DESC',
     newest: 'm.release_date DESC',
     title: 'm.title COLLATE NOCASE ASC',

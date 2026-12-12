@@ -103,6 +103,7 @@ function Movies() {
   const [posterFor, setPosterFor] = useState(null); // { id, url } while a poster link is being edited
   const [tmdbKey, setTmdbKey] = useState('');
   const [syncing, setSyncing] = useState(false);
+  const catalogueSync = useAsync(() => api.get('/admin/tmdb-status'), []);
 
   const syncTmdb = async () => {
     setSyncing(true);
@@ -113,6 +114,7 @@ function Movies() {
     } catch (err) {
       toast(err.message, 'error');
     } finally {
+      catalogueSync.reload();
       setSyncing(false);
     }
   };
@@ -142,6 +144,16 @@ function Movies() {
           </button>
         </div>
       </div>
+      {catalogueSync.data && (
+        <p className="muted small">
+          {catalogueSync.data.configured && catalogueSync.data.intervalHours
+            ? `India catalogue updates automatically every ${catalogueSync.data.intervalHours} hours.`
+            : catalogueSync.data.configured
+              ? 'Automatic catalogue updates are disabled.'
+              : 'Set TMDB_API_KEY on the server to enable automatic catalogue updates.'}
+          {catalogueSync.data.lastSuccessfulSync && <> Last synced {new Date(catalogueSync.data.lastSuccessfulSync).toLocaleString()}.</>}
+        </p>
+      )}
       {open && (
         <form className="card form admin-form" onSubmit={create}>
           <div className="form-row">

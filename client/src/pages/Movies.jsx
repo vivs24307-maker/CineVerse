@@ -5,16 +5,18 @@ import { Empty, ErrorBox, Loader, MovieCard, useAsync } from '../components/ui.j
 
 export default function Movies() {
   const [params, setParams] = useSearchParams();
-  const { citySlug, city } = useCity();
+  const { citySlug } = useCity();
   const status = params.get('status') || 'now_showing';
+  const demo = status === 'demo';
   const genre = params.get('genre') || '';
   const language = params.get('language') || '';
   const q = params.get('q') || '';
   const sort = params.get('sort') || 'popular';
 
   const filters = useAsync(() => api.get('/movies/filters'), []);
+  const listUrl = `/movies${qs({ status: demo ? 'all' : status, source: demo ? 'demo' : 'live', genre, language, q, sort, city: status === 'now_showing' ? citySlug : '' })}`;
   const list = useAsync(
-    () => api.get(`/movies${qs({ status, genre, language, q, sort, city: status === 'now_showing' ? citySlug : '' })}`),
+    () => api.get(listUrl),
     [status, genre, language, q, sort, citySlug],
   );
 
@@ -53,12 +55,13 @@ export default function Movies() {
       <section>
         <div className="section-head wrap">
           <h2>
-            {q ? <>Results for “{q}”</> : status === 'coming_soon' ? 'Coming soon' : <>Movies in {city?.name || 'your city'}</>}
+            {q ? <>Results for “{q}”</> : demo ? 'Demo movies' : status === 'coming_soon' ? 'Coming soon' : 'Now showing in India'}
           </h2>
           <div className="row gap-sm">
             <div className="tabs">
               <button className={status === 'now_showing' ? 'active' : ''} onClick={() => set('status', '')}>Now showing</button>
-              <button className={status === 'coming_soon' ? 'active' : ''} onClick={() => set('status', 'coming_soon')}>Coming soon</button>
+              <button className={status === 'coming_soon' ? 'active' : ''} onClick={() => status !== 'coming_soon' && set('status', 'coming_soon')}>Coming soon</button>
+              <button className={demo ? 'active' : ''} onClick={() => !demo && set('status', 'demo')}>Demo movies</button>
             </div>
             <select value={sort} onChange={(e) => set('sort', e.target.value === 'popular' ? '' : e.target.value)} aria-label="Sort">
               <option value="popular">Popular</option>
@@ -70,7 +73,7 @@ export default function Movies() {
         </div>
 
         {list.loading ? <Loader /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.data.movies.length === 0 ? (
-          <Empty title="No movies match your filters">Try removing a filter or searching for something else.</Empty>
+          <Empty title={demo || genre || language || q ? 'No movies match your filters' : 'No live listings yet'}>{demo || genre || language || q ? 'Try removing a filter or searching for something else.' : 'Open Demo movies to try the 3D seat picker.'}</Empty>
         ) : (
           <div className="movie-grid" data-reveal="stagger" key={`${status}-${genre}-${language}-${q}-${sort}`}>
             {list.data.movies.map((m) => <MovieCard key={m.id} movie={m} />)}
