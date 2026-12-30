@@ -17,7 +17,7 @@ const authLimiter = rateLimit({
   message: { error: 'Too many attempts, please try again in a few minutes' },
 });
 
-router.post('/register', authLimiter, (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
   requireFields(req.body, ['name', 'email', 'password']);
   const name = cleanString(req.body.name, 60);
   const email = cleanString(req.body.email, 120).toLowerCase();
@@ -27,36 +27,36 @@ router.post('/register', authLimiter, (req, res) => {
   if (!isEmail(email)) throw badRequest('Please enter a valid email');
   assertStrongPassword(password);
   if (phone && !/^[0-9+\-\s]{7,15}$/.test(phone)) throw badRequest('Please enter a valid phone number');
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+  if (await db.prepare('SELECT 1 FROM users WHERE lower(email) = ?').get(email)) {
     throw conflict('An account with this email already exists');
   }
 
   const cityId = req.body.cityId ? Number(req.body.cityId) || null : null;
-  const info = db
-    .prepare('INSERT INTO users (name, email, phone, password_hash, city_id) VALUES (?, ?, ?, ?, ?)')
-    .run(name, email, phone, bcrypt.hashSync(String(password), 10), cityId);
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+  const { id } = await db
+    .prepare('INSERT INTO users (name, email, phone, password_hash, city_id) VALUES (?, ?, ?, ?, ?) RETURNING id')
+    .get(name, email, phone, await bcrypt.hash(String(password), 10), cityId);
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   setAuthCookie(res, user);
   res.status(201).json({ user: publicUser(user) });
 });
 
-router.post('/login', authLimiter, (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   requireFields(req.body, ['email', 'password']);
   const email = String(req.body.email).trim().toLowerCase();
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user || !bcrypt.compareSync(String(req.body.password), user.password_hash)) {
+  const user = await db.prepare('SELECT * FROM users WHERE lower(email) = ?').get(email);
+  if (!user || !await bcrypt.compare(String(req.body.password), user.password_hash)) {
     throw unauthorized('Incorrect email or password');
   }
   setAuthCookie(res, user);
   res.json({ user: publicUser(user) });
 });
 
-router.post('/logout', (_req, res) => {
+router.post('/logout', async (_req, res) => {
   clearAuthCookie(res);
   res.json({ ok: true });
 });
 
-router.get('/me', requireAuth, (req, res) => {
+router.get('/me', requireAuth, async (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 

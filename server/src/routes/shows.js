@@ -22,7 +22,7 @@ function publicLayout(show) {
 }
 
 router.get('/:id', optionalAuth, async (req, res) => {
-  const show = loadShow(toInt(req.params.id, 'show id'));
+  const show = await loadShow(toInt(req.params.id, 'show id'));
   const seats = await seatInventory.availability(show.id, req.user?.id);
   const { layout, ...rest } = show;
   res.json({
@@ -40,7 +40,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
  * Replaces any previous hold this user had on the same show.
  */
 router.post('/:id/hold', requireAuth, holdLimiter, async (req, res) => {
-  const show = loadShow(toInt(req.params.id, 'show id'));
+  const show = await loadShow(toInt(req.params.id, 'show id'));
   if (parseLocal(show.starts_at) < new Date()) throw badRequest('This show has already started');
   const ids = normaliseSeats(req.body.seats);
 
@@ -64,7 +64,7 @@ router.delete('/:id/hold', requireAuth, async (req, res) => {
  * Live seat updates (Server-Sent Events). The stream only says "something changed";
  * the client then re-fetches GET /shows/:id, so no private data ever travels over it.
  */
-router.get('/:id/stream', (req, res) => {
+router.get('/:id/stream', async (req, res) => {
   const showId = toInt(req.params.id, 'show id');
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',

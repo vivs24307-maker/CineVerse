@@ -17,23 +17,23 @@ router.use(requireAuth);
 
 const PAYMENT_METHODS = ['UPI', 'CARD', 'NETBANKING', 'WALLET'];
 
-function buildQuote(req) {
-  const show = loadShow(toInt(req.body.showId, 'show id'));
+async function buildQuote(req) {
+  const show = await loadShow(toInt(req.body.showId, 'show id'));
   const seatIds = normaliseSeats(req.body.seats);
   const food = Array.isArray(req.body.food) ? req.body.food : [];
-  const q = quote({ db, show, layout: show.layout, seatIds, food, couponCode: req.body.coupon || null, user: req.user });
+  const q = await quote({ db, show, layout: show.layout, seatIds, food, couponCode: req.body.coupon || null, user: req.user });
   return { show, seatIds, q };
 }
 
 /** Price breakdown for the checkout page. Nothing is saved. */
-router.post('/preview', (req, res) => {
-  const { q } = buildQuote(req);
+router.post('/preview', async (req, res) => {
+  const { q } = await buildQuote(req);
   res.json({ quote: q });
 });
 
 /** Confirm a booking. The seats must currently be held by this user. */
 router.post('/', bookingLimiter, async (req, res) => {
-  const { show, seatIds, q } = buildQuote(req);
+  const { show, seatIds, q } = await buildQuote(req);
   const method = String(req.body.paymentMethod || '').toUpperCase();
   const { expectedTotal } = req.body;
   if (expectedTotal !== undefined && expectedTotal !== q.total) {
@@ -45,28 +45,28 @@ router.post('/', bookingLimiter, async (req, res) => {
   const code = newBookingCode();
   const bookingId = await seatInventory.confirmBooking({ code, showId: show.id, userId: req.user.id, seatIds, q, method });
   notifySeats(show.id);
-  const booking = formatBooking(db.prepare(`${BOOKING_SELECT} WHERE b.id = ?`).get(bookingId));
+  const booking = formatBooking(await db.prepare(`${BOOKING_SELECT} WHERE b.id = ?`).get(bookingId));
   res.status(201).json({ booking, perks: q.perks });
 });
 
-router.get('/', (req, res) => {
-  const rows = db.prepare(`${BOOKING_SELECT} WHERE b.user_id = ? ORDER BY s.starts_at DESC`).all(req.user.id);
+router.get('/', async (req, res) => {
+  const rows = await db.prepare(`${BOOKING_SELECT} WHERE b.user_id = ? ORDER BY s.starts_at DESC, b.id DESC`).all(req.user.id);
   res.json({ bookings: rows.map(formatBooking) });
 });
 
-function getOwnBooking(req) {
-  const booking = formatBooking(db.prepare(`${BOOKING_SELECT} WHERE b.code = ?`).get(String(req.params.code).toUpperCase()));
+async function getOwnBooking(req) {
+  const booking = formatBooking(await db.prepare(`${BOOKING_SELECT} WHERE b.code = ?`).get(String(req.params.code).toUpperCase()));
   if (!booking) throw notFound('Booking not found');
   if (booking.user_id !== req.user.id && req.user.role !== 'admin') throw forbidden();
   return booking;
 }
 
-router.get('/:code', (req, res) => {
-  res.json({ booking: getOwnBooking(req) });
+router.get('/:code', async (req, res) => {
+  res.json({ booking: await getOwnBooking(req) });
 });
 
 router.post('/:code/cancel', async (req, res) => {
-  const booking = getOwnBooking(req);
+  const booking = await getOwnBooking(req);
   if (booking.checked_in_at) throw conflict('This ticket has already been checked in');
   if (booking.status === 'CANCELLED') throw badRequest('This booking is already cancelled');
   const hoursLeft = (parseLocal(booking.starts_at) - new Date()) / 36e5;
@@ -79,7 +79,7 @@ router.post('/:code/cancel', async (req, res) => {
   await seatInventory.cancelBooking(booking.id, refund);
   notifySeats(booking.show_id);
 
-  res.json({ booking: formatBooking(db.prepare(`${BOOKING_SELECT} WHERE b.id = ?`).get(booking.id)), refund });
+  res.json({ booking: formatBooking(await db.prepare(`${BOOKING_SELECT} WHERE b.id = ?`).get(booking.id)), refund });
 });
 
 export default router;

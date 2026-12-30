@@ -6,12 +6,12 @@ import { syncTmdbMovies } from './tmdb.js';
 const lastSyncKey = 'tmdb_india_last_success_at';
 const activeSyncs = new WeakSet();
 
-export function catalogueSyncStatus(db) {
+export async function catalogueSyncStatus(db) {
   return {
     configured: Boolean(config.tmdbApiKey),
     intervalHours: config.tmdbSyncHours,
     running: activeSyncs.has(db),
-    lastSuccessfulSync: getMeta(db, lastSyncKey),
+    lastSuccessfulSync: await getMeta(db, lastSyncKey),
   };
 }
 
@@ -20,7 +20,7 @@ export async function refreshCatalogue(db, options = {}) {
   activeSyncs.add(db);
   try {
     const result = await syncTmdbMovies(db, options);
-    if ((options.region || 'IN') === 'IN') setMeta(db, lastSyncKey, new Date().toISOString());
+    if ((options.region || 'IN') === 'IN') await setMeta(db, lastSyncKey, new Date().toISOString());
     return result;
   } finally {
     activeSyncs.delete(db);
@@ -32,11 +32,18 @@ export function startCatalogueSync(db, {
 } = {}) {
   if (!apiKey || !intervalHours) return () => {};
   const intervalMs = intervalHours * 3_600_000;
+  let nextCheck = 0;
   async function refreshIfDue() {
-    const lastSuccess = Date.parse(getMeta(db, lastSyncKey));
-    if (Date.now() - lastSuccess < intervalMs || activeSyncs.has(db)) return;
+    // Remember when the next refresh is due instead of asking the database every time (that would keep it awake)
+    if (Date.now() < nextCheck || activeSyncs.has(db)) return;
     try {
+      const lastSuccess = Date.parse(await getMeta(db, lastSyncKey));
+      if (Date.now() - lastSuccess < intervalMs) {
+        nextCheck = lastSuccess + intervalMs;
+        return;
+      }
       const { inserted, updated } = await refreshCatalogue(db, { apiKey, region: 'IN', limit: 20 });
+      nextCheck = Date.now() + intervalMs;
       logger.log(`TMDB India catalogue refreshed (${inserted} new, ${updated} updated)`);
     } catch (error) {
       logger.warn(`TMDB catalogue refresh failed: ${error.message}`);

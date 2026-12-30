@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Cert, ErrorBox, Loader, Modal, Poster, useAsync } from '../components/ui.jsx';
 import { fmtDate, fmtTime, inr } from '../utils.js';
+import PracticeNotice from '../components/PracticeNotice.jsx';
 
 const METHODS = [
   { id: 'UPI', label: 'UPI', icon: '📲', hint: 'GPay, PhonePe, Paytm' },
@@ -133,6 +134,8 @@ export default function Checkout() {
 
       {holdEnding && <p className="hold-warning" role="alert">Your seat hold expires in under 90 seconds. Finish checkout to keep your seats.</p>}
 
+      <PracticeNotice />
+
       <div className="checkout-grid">
         <div className="checkout-main">
           <section className="card">
@@ -205,7 +208,6 @@ export default function Checkout() {
                 </label>
               ))}
             </div>
-            <p className="muted small">🔒 This is a demo — no real payment is taken.</p>
           </section>
         </div>
 

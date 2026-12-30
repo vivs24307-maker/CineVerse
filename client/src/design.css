@@ -460,3 +460,11 @@ h1, h2 { text-wrap: balance; }
   .stage-tools .stage-btn[title="House lights"] { display: none; }
   .stage-party span { min-width: 20px; }
 }
+
+/* Simulated checkout notice */
+.practice-notice {
+  display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px;
+  border: 1px solid var(--border-strong); border-left: 3px solid #f5b301; border-radius: 10px;
+  font-size: .92rem; line-height: 1.45;
+}
+.practice-notice svg { flex: none; margin-top: 2px; color: #f5b301; }

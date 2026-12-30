@@ -5,8 +5,8 @@ import { formatMovie, MOVIE_SELECT } from './format.js';
 import { config } from '../config.js';
 
 /** Load a show with everything the seat map / checkout needs. */
-export function loadShow(showId) {
-  const show = db.prepare(`
+export async function loadShow(showId) {
+  const show = await db.prepare(`
     SELECT s.*, sc.name AS screen_name, sc.layout, t.id AS theatre_id, t.name AS theatre_name, t.address,
            t.brand, c.name AS city_name, c.slug AS city_slug
     FROM shows s
@@ -16,7 +16,7 @@ export function loadShow(showId) {
     WHERE s.id = ?`).get(showId);
   if (!show) throw notFound('Show not found');
   parseJson(show, 'layout');
-  show.movie = formatMovie(db.prepare(`${MOVIE_SELECT} WHERE m.id = ?`).get(show.movie_id));
+  show.movie = formatMovie(await db.prepare(`${MOVIE_SELECT} WHERE m.id = ?`).get(show.movie_id));
   return show;
 }
 

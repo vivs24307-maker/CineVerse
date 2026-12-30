@@ -22,6 +22,16 @@ export function resolveJwtSecret(env = process.env) {
 const isProd = process.env.NODE_ENV === 'production';
 const isTest = process.env.NODE_ENV === 'test';
 
+/** Hosts like Render wipe local files on every deploy, so production must name its database explicitly. */
+export function resolveDatabaseUrl(env = process.env) {
+  if (env.NODE_ENV === 'test') return env.TEST_APP_DATABASE_URL || '';
+  const url = (env.DATABASE_URL || '').trim();
+  if (env.NODE_ENV === 'production' && !url && !env.DB_FILE) {
+    throw new Error('Set DATABASE_URL (PostgreSQL) in production, or DB_FILE to use SQLite on a persistent disk. Refusing to start.');
+  }
+  return url;
+}
+
 function finiteHours(value) {
   if (!value?.trim()) return 6;
   const hours = Number(value);
@@ -35,11 +45,18 @@ export const config = {
   port: Number(process.env.PORT) || 5000,
   jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  // Tests never touch DATABASE_URL (they wipe tables); test/api.postgres.test.js passes its own throwaway schema.
+  databaseUrl: resolveDatabaseUrl(),
   dbFile: process.env.DB_FILE || path.join(__dirname, '..', 'data', 'cineverse.db'),
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   redisUrl: (process.env.REDIS_URL || '').trim(),
   tmdbSyncHours: finiteHours(process.env.TMDB_SYNC_HOURS),
   tmdbApiKey: (process.env.TMDB_API_KEY || '').trim(),
+  // Reverse proxies in front of the app, so rate limits see the visitor's address. Render adds one.
+  trustProxy: Number(process.env.TRUST_PROXY ?? (process.env.RENDER ? 1 : 0)) || 0,
+  // Creates the first admin at startup (see lib/firstAdmin.js)
+  adminEmail: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
+  adminPassword: process.env.ADMIN_PASSWORD || '',
   isProd,
   isTest,
   authCookieName: 'cineverse_session',

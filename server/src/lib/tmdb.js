@@ -26,20 +26,18 @@ const slugify = (s) =>
     .trim()
     .replace(/[\s_-]+/g, '-');
 
-/** Upsert a normalized list of movie objects into SQLite and schedule shows for now_showing films. */
-export function upsertMoviesToDb(db, movies, region = 'IN') {
+/** Upsert a normalized list of movie objects into the database and schedule shows for now_showing films. */
+export async function upsertMoviesToDb(db, movies, region = 'IN') {
   let inserted = 0;
   let updated = 0;
 
-  const findBySlug = db.prepare('SELECT id, tmdb_id, release_date FROM movies WHERE slug = ?');
-  const findByTmdbId = db.prepare('SELECT id FROM movies WHERE tmdb_id = ?');
-  const ins = db.prepare(`
+  const insertSql = `
     INSERT INTO movies (title, slug, genres, languages, duration_min, certificate, release_date, description,
                         director, cast_list, poster_url, backdrop_url, trailer_url, status, tagline, featured, has_3d, tmdb_id, tmdb_region)
     VALUES (@title, @slug, @genres, @languages, @duration_min, @certificate, @release_date, @description,
             @director, @cast_list, @poster_url, @backdrop_url, @trailer_url, @status, @tagline, 0, @has_3d, @tmdb_id, @tmdb_region)
-  `);
-  const upd = db.prepare(`
+  `;
+  const updateSql = `
     UPDATE movies
     SET genres = @genres, languages = @languages, duration_min = @duration_min, release_date = @release_date,
         description = @description, director = @director, cast_list = @cast_list,
@@ -48,14 +46,14 @@ export function upsertMoviesToDb(db, movies, region = 'IN') {
         trailer_url = COALESCE(@trailer_url, trailer_url),
         status = @status, tagline = COALESCE(@tagline, tagline), tmdb_id = @tmdb_id, tmdb_region = @tmdb_region
     WHERE id = @id
-  `);
+  `;
 
-  db.transaction(() => {
+  await db.transaction(async (tx) => {
     for (const m of movies) {
       if (!Number.isSafeInteger(m.tmdb_id) || !m.title?.trim()) continue;
       let slug = slugify(m.title) || `movie-${m.tmdb_id}`;
-      const sameSlug = findBySlug.get(slug);
-      const existing = findByTmdbId.get(m.tmdb_id) || (
+      const sameSlug = await tx.prepare('SELECT id, tmdb_id, release_date FROM movies WHERE slug = ?').get(slug);
+      const existing = await tx.prepare('SELECT id FROM movies WHERE tmdb_id = ?').get(m.tmdb_id) || (
         sameSlug && !sameSlug.tmdb_id && (!sameSlug.release_date || !m.release_date
           || sameSlug.release_date.slice(0, 4) === m.release_date.slice(0, 4)) ? sameSlug : null
       );
@@ -81,16 +79,16 @@ export function upsertMoviesToDb(db, movies, region = 'IN') {
         has_3d: m.has_3d ? 1 : 0,
       };
       if (existing) {
-        upd.run({ ...payload, id: existing.id });
+        await tx.prepare(updateSql).run({ ...payload, id: existing.id });
         updated += 1;
       } else {
-        ins.run(payload);
+        await tx.prepare(insertSql).run(payload);
         inserted += 1;
       }
     }
-  })();
+  });
 
-  const newShows = ensureShows(db);
+  const newShows = await ensureShows(db);
   return { inserted, updated, newShows, totalProcessed: inserted + updated };
 }
 
@@ -177,13 +175,14 @@ export async function syncTmdbMovies(
     }),
   );
 
-  return db.transaction(() => {
-    const result = upsertMoviesToDb(db, normalized, region);
-    db.prepare('UPDATE movies SET tmdb_current = 0 WHERE tmdb_region = ? AND tmdb_current = 1').run(region);
-    const markCurrent = db.prepare('UPDATE movies SET tmdb_current = 1 WHERE tmdb_id = ? AND tmdb_region = ?');
+  return db.transaction(async (tx) => {
+    const result = await upsertMoviesToDb(tx, normalized, region);
+    await tx.prepare('UPDATE movies SET tmdb_current = 0 WHERE tmdb_region = ? AND tmdb_current = 1').run(region);
     for (const movie of normalized) {
-      if (Number.isSafeInteger(movie.tmdb_id) && movie.title?.trim()) markCurrent.run(movie.tmdb_id, region);
+      if (Number.isSafeInteger(movie.tmdb_id) && movie.title?.trim()) {
+        await tx.prepare('UPDATE movies SET tmdb_current = 1 WHERE tmdb_id = ? AND tmdb_region = ?').run(movie.tmdb_id, region);
+      }
     }
     return result;
-  })();
+  });
 }

@@ -6,7 +6,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { config } from './config.js';
-import { HttpError } from './lib/errors.js';
+import { HttpError, badRequest, conflict } from './lib/errors.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import catalogRoutes from './routes/catalog.js';
@@ -18,8 +18,18 @@ import discoverRoutes from './routes/discover.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/** Database errors that are really about the request. */
+function databaseError(err) {
+  // Two people saved the same unique value (email, title, coupon...) at the same moment
+  if (err.code === '23505' || err.code === 'SQLITE_CONSTRAINT_UNIQUE') return conflict('That already exists');
+  // PostgreSQL refused the value itself: wrong type, number out of range, or an invalid character
+  if (['22P02', '22003', '22021'].includes(err.code)) return badRequest('One of the values is not valid');
+  return null;
+}
+
 export function createApp() {
   const app = express();
+  app.set('trust proxy', config.trustProxy);
 
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
   // Auth lives in an httpOnly cookie, so browsers must be allowed to send credentials -
@@ -30,6 +40,10 @@ export function createApp() {
   if (!config.isTest) app.use(morgan(config.isProd ? 'combined' : 'dev'));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+  app.use('/api', (_req, _res, next) => {
+    app.locals.lastRequestAt = Date.now();
+    next();
+  });
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/shows', showRoutes);
@@ -54,7 +68,10 @@ export function createApp() {
       return res.status(err.status).json({ error: err.message, ...(err.details ? { details: err.details } : {}) });
     }
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+    const known = databaseError(err);
+    if (known) return res.status(known.status).json({ error: known.message });
     console.error(err);
+    if (res.headersSent) return res.end();
     res.status(500).json({ error: 'Something went wrong on our side' });
   });
 

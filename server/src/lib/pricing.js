@@ -19,6 +19,11 @@ export function seatMap(layout, priceFactor = 1) {
   return map;
 }
 
+/** Coupon codes work in any letter case. */
+export function findCoupon(db, code) {
+  return db.prepare('SELECT * FROM coupons WHERE lower(code) = lower(?)').get(String(code ?? '').trim());
+}
+
 /** Discount for a coupon row on a given amount (0 if not applicable). */
 export function couponDiscount(coupon, amount) {
   if (!coupon || !coupon.active || amount < coupon.min_amount) return 0;
@@ -31,7 +36,7 @@ export function couponDiscount(coupon, amount) {
  * Single source of truth for what a booking costs.
  * Used both for the checkout preview and the actual booking, so they can never disagree.
  */
-export function quote({ db, show, layout, seatIds, food = [], couponCode, user }) {
+export async function quote({ db, show, layout, seatIds, food = [], couponCode, user }) {
   const map = seatMap(layout, show.price_factor);
   const seats = seatIds.map((id) => {
     const s = map.get(id);
@@ -45,12 +50,12 @@ export function quote({ db, show, layout, seatIds, food = [], couponCode, user }
   const foodLines = [];
   let foodAmount = 0;
   if (food.length) {
-    const getItem = db.prepare('SELECT * FROM food_items WHERE id = ?');
+    const menu = new Map((await db.prepare('SELECT * FROM food_items').all()).map((item) => [item.id, item]));
     for (const f of food) {
       const qty = Math.floor(Number(f.qty));
       if (!qty || qty < 1) continue;
       if (qty > 20) throw badRequest('Too many food items');
-      const item = getItem.get(f.id);
+      const item = menu.get(Number(f.id));
       if (!item) throw badRequest('Unknown food item');
       foodLines.push({ id: item.id, name: item.name, price: item.price, qty, emoji: item.emoji });
       foodAmount += item.price * qty;
@@ -67,7 +72,7 @@ export function quote({ db, show, layout, seatIds, food = [], couponCode, user }
   let coupon = null;
   let couponOff = 0;
   if (couponCode) {
-    coupon = db.prepare('SELECT * FROM coupons WHERE code = ?').get(String(couponCode).trim());
+    coupon = await findCoupon(db, couponCode);
     if (!coupon || !coupon.active) throw badRequest('Invalid or expired coupon code');
     const base = ticketAmount - membershipDiscount;
     if (base < coupon.min_amount) {
@@ -95,7 +100,7 @@ export function quote({ db, show, layout, seatIds, food = [], couponCode, user }
 }
 
 /** Single source of truth for event & dining tier pricing (preview + booking). */
-export function eventQuote({ db, tier, quantity, couponCode, user }) {
+export async function eventQuote({ db, tier, quantity, couponCode, user }) {
   const qty = Math.floor(Number(quantity));
   if (!Number.isInteger(qty) || qty < 1 || qty > 10) {
     throw badRequest('Quantity must be between 1 and 10');
@@ -110,7 +115,7 @@ export function eventQuote({ db, tier, quantity, couponCode, user }) {
   let coupon = null;
   let couponOff = 0;
   if (couponCode) {
-    coupon = db.prepare('SELECT * FROM coupons WHERE code = ?').get(String(couponCode).trim());
+    coupon = await findCoupon(db, couponCode);
     if (!coupon || !coupon.active) throw badRequest('Invalid or expired coupon code');
     const base = ticketAmount - membershipDiscount;
     if (base < coupon.min_amount) {

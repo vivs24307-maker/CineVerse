@@ -130,7 +130,7 @@ one self-contained file (no server) that you can double-click, email or host any
 | Frontend  | React 19, React Router 7, Vite 8, plain CSS (custom design system, responsive) |
 | 3D        | three.js (WebGL): instanced seats, camera flights, raycast picking, render-to-ticket snapshots |
 | Backend   | Node.js 22+, Express 5, JWT auth, bcrypt password hashing, Helmet, rate limiting, Server-Sent Events |
-| Database  | SQLite via `better-sqlite3` (zero setup — the DB file is created automatically) |
+| Database  | SQLite locally (zero setup — the file is created automatically), PostgreSQL in production |
 | Tests     | Node's built-in test runner + Supertest (API integration tests) |
 
 ---
@@ -195,10 +195,13 @@ CineVerse/
 │   │   ├── routes/         auth, users, catalog (movies/cinemas/food/offers), shows, bookings, admin
 │   │   ├── lib/            pricing, seat holds/booking helpers, show scheduler, validation
 │   │   ├── middleware/     JWT auth guards
-│   │   ├── db.js           SQLite schema
+│   │   ├── db.js           one database interface (read this before writing a query)
+│   │   ├── database/       SQLite and PostgreSQL drivers, SQLite schema
+│   │   ├── pg/             PostgreSQL pool, migrations runner, seat locking
 │   │   ├── seed.js         demo data loader
 │   │   └── seedData.js     cities, cinemas, seat layouts, movies, food, coupons
-│   └── test/               API integration tests
+│   ├── db/postgres/        PostgreSQL schema migrations
+│   └── test/               API tests (run on both databases)
 └── legacy/                 original static HTML version (v1)
 ```
 
@@ -254,15 +257,16 @@ TMDB supplies movie listings and metadata. Cinema times, seat inventory and paym
 
 ## Seat inventory and Redis
 
-Seat reads, holds, confirmation, cancellation and expiry use an async repository interface backed by SQLite. Transactions remain inside the adapter. Local development uses in-process seat notifications. Set `REDIS_URL` to a shared Redis endpoint to relay seat-change signals between API processes. All instances must point at the same booking data. Redis does not replicate SQLite files or share rate limits.
+Seat reads, holds, confirmation, cancellation and expiry go through one async inventory interface with a SQLite and a PostgreSQL version. In-process notifications update open seat maps. Set `REDIS_URL` to relay those signals between several API processes. All of them must use the same PostgreSQL database; Redis does not copy booking data or share rate limits.
 
-The SQL adapter for PostgreSQL is still a follow-on. Separate hosts with independent SQLite files cannot safely accept bookings for the same theatre. Keep one booking database and one owner for scheduled catalogue maintenance until those operations are coordinated across instances.
+## 🌍 Putting it online
+
+`render.yaml` deploys the site to Render's free plan with a free Neon PostgreSQL database. Follow [docs/deploy.md](docs/deploy.md). The demo accounts above are never created in production.
 
 ## 🗺️ Ideas for next steps
 - Real payment gateway (Razorpay test mode)
 - Email / SMS tickets
 - Events, concerts and dining sections (District style)
 - Trailers on movie pages, wishlists, "notify me" for coming soon
-- Deploy (Render / Railway for the API, Vercel / Netlify for the frontend) and switch to PostgreSQL
 
 *Payments in this project are simulated. No real money is charged.*

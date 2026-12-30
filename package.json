@@ -2,7 +2,7 @@
   "name": "cineverse",
   "version": "2.0.0",
   "private": true,
-  "description": "CineVerse - full stack movie ticket booking platform (React + Express + SQLite)",
+  "description": "CineVerse - full stack movie ticket booking platform (React + Express + SQLite / PostgreSQL)",
   "scripts": {
     "install:all": "npm install && npm install --prefix server && npm install --prefix client",
     "dev": "concurrently -n api,web -c magenta,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",

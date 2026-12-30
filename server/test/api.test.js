@@ -18,8 +18,8 @@ const admin = request.agent(app);
 let showId;
 let seatIds;
 
-before(() => {
-  seed(db, { reset: true });
+before(async () => {
+  await seed(db, { reset: true });
 });
 
 test('health check', async () => {
@@ -38,18 +38,26 @@ test('production refuses to boot without a real JWT secret', () => {
   assert.equal(resolveJwtSecret({}), 'cineverse-dev-secret-change-me');
 });
 
-test('demo accounts are only seeded outside production', () => {
-  const emails = (d) => d.prepare('SELECT email FROM users ORDER BY id').all().map((u) => u.email);
-  assert.deepEqual(emails(db), ['admin@cineverse.com', 'demo@cineverse.com']);
+test('movie list works with and without filters', async () => {
+  for (const query of ['status=all', 'status=all&sort=rating', 'status=all&sort=title', 'q=RAM', 'genre=Action', 'city=mumbai', 'q=%25']) {
+    const res = await request(app).get(`/api/movies?${query}`);
+    assert.equal(res.status, 200, query);
+    assert.ok(query === 'q=%25' ? Array.isArray(res.body.movies) : res.body.movies.length > 0, query);
+  }
+});
+
+test('demo accounts are only seeded outside production', async () => {
+  const emails = async (d) => (await d.prepare('SELECT email FROM users ORDER BY id').all()).map((u) => u.email);
+  assert.deepEqual(await emails(db), ['admin@cineverse.com', 'demo@cineverse.com']);
 
   const prodDb = openDb(':memory:');
   try {
-    seed(prodDb, { demoAccounts: false });
-    assert.deepEqual(emails(prodDb), []);
-    assert.equal(prodDb.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 0);
-    assert.ok(prodDb.prepare('SELECT COUNT(*) AS n FROM movies').get().n > 0, 'the catalogue is still seeded');
+    await seed(prodDb, { demoAccounts: false });
+    assert.deepEqual(await emails(prodDb), []);
+    assert.equal((await prodDb.prepare('SELECT COUNT(*) AS n FROM reviews').get()).n, 0);
+    assert.ok((await prodDb.prepare('SELECT COUNT(*) AS n FROM movies').get()).n > 0, 'the catalogue is still seeded');
   } finally {
-    prodDb.close();
+    await prodDb.close();
   }
 });
 
@@ -61,7 +69,7 @@ test('registration enforces password strength', async () => {
     assert.equal(res.status, 400, `"${password}" should be rejected`);
     assert.match(res.body.error, /Password must/);
   }
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'weak@test.com'").get().n, 0);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'weak@test.com'").get()).n, 0);
 });
 
 test('register + login + me use an httpOnly session cookie', async () => {
@@ -411,7 +419,7 @@ test('mumbai has 15 real cinemas and TMDB live sync upserts movies with posters 
     },
   });
 
-  const futureShow = db.prepare('SELECT id, movie_id FROM shows ORDER BY starts_at DESC LIMIT 1').get();
+  const futureShow = await db.prepare('SELECT id, movie_id FROM shows ORDER BY starts_at DESC LIMIT 1').get();
   const pendingSync = refreshCatalogue(db, { apiKey: 'test-key', fetchImpl: mockFetch });
   await assert.rejects(refreshCatalogue(db, { apiKey: 'test-key', fetchImpl: mockFetch }), /already running/);
   const synced = await pendingSync;
@@ -422,7 +430,7 @@ test('mumbai has 15 real cinemas and TMDB live sync upserts movies with posters 
   const repeated = await refreshCatalogue(db, { apiKey: 'test-key', fetchImpl: mockFetch });
   assert.equal(repeated.inserted, 0);
   assert.equal(repeated.updated, 1);
-  assert.deepEqual(db.prepare('SELECT id, movie_id FROM shows WHERE id = ?').get(futureShow.id), futureShow);
+  assert.deepEqual(await db.prepare('SELECT id, movie_id FROM shows WHERE id = ?').get(futureShow.id), futureShow);
   const listing = await request(app).get('/api/movies?city=mumbai').expect(200);
   assert.ok(listing.body.movies.some((movie) => movie.slug === 'live-theatre-hit'));
 
@@ -519,17 +527,17 @@ test('event passes: listing hides past events, booking a past event is refused, 
 
   // Move a different event into the past: it disappears from listings and cannot be booked
   const other = (await request(app).get('/api/events?city=mumbai')).body.events.find((e) => e.id !== ev.id);
-  db.prepare("UPDATE events SET starts_at = '2020-01-01T10:00' WHERE id = ?").run(other.id);
+  await db.prepare("UPDATE events SET starts_at = '2020-01-01T10:00' WHERE id = ?").run(other.id);
   const after = (await request(app).get('/api/events?city=mumbai')).body.events;
   assert.ok(!after.some((e) => e.id === other.id));
-  const otherTier = db.prepare('SELECT id FROM event_tiers WHERE event_id = ?').get(other.id);
+  const otherTier = await db.prepare('SELECT id FROM event_tiers WHERE event_id = ?').get(other.id);
   const late = await user.post('/api/events/bookings').send({ eventId: other.id, tierId: otherTier.id, quantity: 1, paymentMethod: 'UPI' });
   assert.equal(late.status, 400);
 
   // ...and the hourly job brings an unbooked past event back to its next date
   const { rollEventsForward } = await import('../src/seed.js');
-  assert.ok(rollEventsForward(db) >= 1);
-  const moved = db.prepare('SELECT starts_at FROM events WHERE id = ?').get(other.id).starts_at;
+  assert.ok(await rollEventsForward(db) >= 1);
+  const moved = (await db.prepare('SELECT starts_at FROM events WHERE id = ?').get(other.id)).starts_at;
   assert.ok(new Date(moved) > new Date(), `expected a future date, got ${moved}`);
 });
 
@@ -545,8 +553,8 @@ test('admin stats include event and dining revenue', async () => {
 });
 
 test('concurrent holds have one winner and expired holds cannot be booked', async () => {
-  const { purgeExpiredHolds } = await import('../src/lib/shows.js');
-  const first = db.prepare('SELECT s.id FROM shows s WHERE s.id <> ? AND s.starts_at > ? ORDER BY s.starts_at DESC LIMIT 1')
+  const { seatInventory } = await import('../src/lib/seatInventory.js');
+  const first = await db.prepare('SELECT s.id FROM shows s WHERE s.id <> ? AND s.starts_at > ? ORDER BY s.starts_at DESC LIMIT 1')
     .get(showId, (await import('../src/lib/time.js')).toLocalDateTime());
   const show = (await request(app).get(`/api/shows/${first.id}`)).body.show;
   const seat = show.layout.categories[0].rows[0] + '1';
@@ -554,13 +562,12 @@ test('concurrent holds have one winner and expired holds cannot be booked', asyn
   const replies = await Promise.all(competitors.map((agent) => agent.post(`/api/shows/${first.id}/hold`).send({ seats: [seat] })));
   assert.deepEqual(replies.map((reply) => reply.status).sort(), [200, 409]);
   const winner = competitors[replies.findIndex((reply) => reply.status === 200)];
-  db.prepare('UPDATE seat_holds SET expires_at = ? WHERE show_id = ? AND seat_id = ?').run(Date.now() - 1, first.id, seat);
+  await db.prepare('UPDATE seat_holds SET expires_at = ? WHERE show_id = ? AND seat_id = ?').run(Date.now() - 1, first.id, seat);
   const expired = await winner.post('/api/bookings').send({ showId: first.id, seats: [seat], paymentMethod: 'UPI' });
   assert.equal(expired.status, 409);
-  const updatedShows = [];
-  assert.ok(purgeExpiredHolds(db, (id) => updatedShows.push(id)) >= 1);
+  const updatedShows = await seatInventory.expireHolds();
   assert.ok(updatedShows.includes(first.id));
-  assert.equal(db.prepare('SELECT 1 FROM seat_holds WHERE show_id = ? AND seat_id = ?').get(first.id, seat), undefined);
+  assert.equal(await db.prepare('SELECT 1 FROM seat_holds WHERE show_id = ? AND seat_id = ?').get(first.id, seat), undefined);
   const retry = await winner.post(`/api/shows/${first.id}/hold`).send({ seats: [seat] });
   assert.equal(retry.status, 200);
   await winner.delete(`/api/shows/${first.id}/hold`);
@@ -569,9 +576,9 @@ test('concurrent holds have one winner and expired holds cannot be booked', asyn
 test('coupon preview rejects inactive and below-minimum offers and enforces the cap', async () => {
   const insert = db.prepare(`INSERT INTO coupons (code, description, type, value, min_amount, max_discount, active)
     VALUES (?, 'Test offer', 'PERCENT', 50, ?, ?, ?)`);
-  insert.run('TESTINACTIVE', 0, null, 0);
-  insert.run('TESTMINIMUM', 999999, null, 1);
-  insert.run('TESTCAP', 0, 5, 1);
+  await insert.run('TESTINACTIVE', 0, null, 0);
+  await insert.run('TESTMINIMUM', 999999, null, 1);
+  await insert.run('TESTCAP', 0, 5, 1);
   const preview = (coupon) => riya.post('/api/bookings/preview').send({ showId, seats: seatIds, coupon });
   assert.match((await preview('TESTINACTIVE').expect(400)).body.error, /invalid or expired/i);
   assert.match((await preview('TESTMINIMUM').expect(400)).body.error, /minimum/i);
@@ -579,9 +586,9 @@ test('coupon preview rejects inactive and below-minimum offers and enforces the 
 });
 
 test('staff check in movie and event QRs once and reject cancelled passes', async () => {
-  const movie = db.prepare("SELECT code FROM bookings WHERE status = 'CONFIRMED' LIMIT 1").get();
-  const event = db.prepare("SELECT code FROM event_bookings WHERE status = 'CONFIRMED' LIMIT 1").get();
-  const cancelled = db.prepare("SELECT code FROM event_bookings WHERE status = 'CANCELLED' LIMIT 1").get();
+  const movie = await db.prepare("SELECT code FROM bookings WHERE status = 'CONFIRMED' LIMIT 1").get();
+  const event = await db.prepare("SELECT code FROM event_bookings WHERE status = 'CONFIRMED' LIMIT 1").get();
+  const cancelled = await db.prepare("SELECT code FROM event_bookings WHERE status = 'CANCELLED' LIMIT 1").get();
   const check = (agent, code) => agent.post('/api/admin/checkin').send({ code });
   await check(riya, movie.code).expect(403);
   const movieReplies = await Promise.all([check(admin, `CINEVERSE:${movie.code}:A1,A2`), check(admin, movie.code)]);
@@ -594,7 +601,7 @@ test('staff check in movie and event QRs once and reject cancelled passes', asyn
 });
 
 test('admins can create venues and events and edit ticket tiers', async () => {
-  const city = db.prepare('SELECT id FROM cities LIMIT 1').get();
+  const city = await db.prepare('SELECT id FROM cities LIMIT 1').get();
   const venue = (await admin.post('/api/admin/venues').send({ name: 'API Test Hall', city_id: city.id }).expect(201)).body.venue;
   const data = { title: 'API Test Concert', type: 'concert', category: 'Music', venue_id: venue.id, starts_at: '2099-06-01T19:00',
     tiers: [{ name: 'Stalls', price: 300, capacity: 20 }] };

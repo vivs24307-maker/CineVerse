@@ -6,7 +6,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { bookingLimiter } from '../middleware/rateLimit.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { eventQuote } from '../lib/pricing.js';
-import { toInt } from '../lib/validate.js';
+import { toId, toInt } from '../lib/validate.js';
 import { parseLocal, toLocalDateTime } from '../lib/time.js';
 
 const router = Router();
@@ -51,14 +51,14 @@ const EVENT_BOOKING_SELECT = `
 
 /* ----------------------------- Public Discovery ----------------------------- */
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const { type = 'all', city, q, sort = 'popular' } = req.query;
   const where = ["e.status != 'archived'", 'e.starts_at >= @now'];
   const params = { now: toLocalDateTime() };
 
   let cityId = null;
   if (city) {
-    const c = db.prepare('SELECT id FROM cities WHERE slug = ? OR id = ?').get(city, Number(city) || -1);
+    const c = await db.prepare('SELECT id FROM cities WHERE slug = ? OR id = ?').get(String(city), toId(city));
     if (!c) throw notFound('Unknown city');
     cityId = c.id;
     where.push('e.city_id = @cityId');
@@ -82,10 +82,10 @@ router.get('/', (req, res) => {
     date: 'e.starts_at ASC',
   }[sort] || 'e.featured DESC, e.starts_at ASC';
 
-  const rows = db.prepare(`${EVENT_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order}`).all(params);
+  const rows = await db.prepare(`${EVENT_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order}, e.id`).all(params);
 
   const countWhere = cityId ? "status != 'archived' AND starts_at >= ? AND city_id = ?" : "status != 'archived' AND starts_at >= ?";
-  const countRows = db
+  const countRows = await db
     .prepare(`SELECT type, COUNT(*) AS n FROM events WHERE ${countWhere} GROUP BY type`)
     .all(...(cityId ? [params.now, cityId] : [params.now]));
   const countsByType = Object.fromEntries(countRows.map((r) => [r.type, r.n]));
@@ -95,27 +95,27 @@ router.get('/', (req, res) => {
 
 /* ----------------------------- Authenticated Bookings ----------------------------- */
 
-router.get('/bookings/mine', requireAuth, (req, res) => {
-  const bookings = db
-    .prepare(`${EVENT_BOOKING_SELECT} WHERE eb.user_id = ? ORDER BY eb.created_at DESC`)
+router.get('/bookings/mine', requireAuth, async (req, res) => {
+  const bookings = await db
+    .prepare(`${EVENT_BOOKING_SELECT} WHERE eb.user_id = ? ORDER BY eb.created_at DESC, eb.id DESC`)
     .all(req.user.id);
   res.json({ bookings });
 });
 
-function loadEventAndTier(body) {
+async function loadEventAndTier(db, body) {
   const eventId = toInt(body.eventId, 'event id');
   const tierId = toInt(body.tierId, 'tier id');
-  const event = db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(eventId);
+  const event = await db.prepare(`${EVENT_SELECT} WHERE e.id = ?`).get(eventId);
   if (!event || event.status === 'archived') throw notFound('Event not found');
   if (event.status === 'sold_out') throw conflict('This event is sold out');
-  const tier = db.prepare('SELECT * FROM event_tiers WHERE id = ? AND event_id = ?').get(tierId, eventId);
+  const tier = await db.prepare('SELECT * FROM event_tiers WHERE id = ? AND event_id = ?').get(tierId, eventId);
   if (!tier) throw notFound('Ticket tier not found');
   return { event, tier };
 }
 
-router.post('/bookings/preview', requireAuth, (req, res) => {
-  const { tier } = loadEventAndTier(req.body);
-  const q = eventQuote({
+router.post('/bookings/preview', requireAuth, async (req, res) => {
+  const { tier } = await loadEventAndTier(db, req.body);
+  const q = await eventQuote({
     db,
     tier,
     quantity: req.body.quantity,
@@ -125,48 +125,48 @@ router.post('/bookings/preview', requireAuth, (req, res) => {
   res.json({ quote: q });
 });
 
-router.post('/bookings', requireAuth, bookingLimiter, (req, res) => {
-  const { event, tier } = loadEventAndTier(req.body);
-  if (parseLocal(event.starts_at) < new Date()) throw badRequest('This event has already started');
+router.post('/bookings', requireAuth, bookingLimiter, async (req, res) => {
   const method = String(req.body.paymentMethod || '').toUpperCase();
-  if (!PAYMENT_METHODS.includes(method)) throw badRequest('Please choose a payment method');
-
-  const q = eventQuote({
-    db,
-    tier,
-    quantity: req.body.quantity,
-    couponCode: req.body.coupon || null,
-    user: req.user,
-  });
   const slotTime = req.body.slotTime ? String(req.body.slotTime).slice(0, 30) : null;
   const code = newEventBookingCode();
 
-  const bookingId = db.transaction(() => {
-    const upd = db
-      .prepare('UPDATE event_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity')
-      .run(q.quantity, tier.id, q.quantity);
-    if (upd.changes === 0) {
-      throw conflict('Not enough tickets left in this tier');
-    }
+  const { bookingId, q } = await db.transaction(async (tx) => {
+    // The same lock is taken when an admin edits the event, so time, price and capacity cannot change halfway
+    await tx.lock('event', toInt(req.body.eventId, 'event id'));
+    const { event, tier } = await loadEventAndTier(tx, req.body);
+    if (parseLocal(event.starts_at) < new Date()) throw badRequest('This event has already started');
+    if (!PAYMENT_METHODS.includes(method)) throw badRequest('Please choose a payment method');
+    const q = await eventQuote({
+      db: tx,
+      tier,
+      quantity: req.body.quantity,
+      couponCode: req.body.coupon || null,
+      user: req.user,
+    });
 
-    const info = db.prepare(`
+    const { changes } = await tx
+      .prepare('UPDATE event_tiers SET sold = sold + @quantity WHERE id = @tierId AND sold + @quantity <= capacity')
+      .run({ quantity: q.quantity, tierId: tier.id });
+    if (!changes) throw conflict('Not enough tickets left in this tier');
+
+    const { id } = await tx.prepare(`
       INSERT INTO event_bookings
         (code, user_id, event_id, tier_id, quantity, slot_time, ticket_amount, convenience_fee, discount, total, coupon_code, payment_method)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+    `).get(
       code, req.user.id, event.id, tier.id, q.quantity, slotTime,
       q.ticketAmount, q.convenienceFee, q.discount, q.total, q.couponCode, method,
     );
-    return info.lastInsertRowid;
-  })();
+    return { bookingId: id, q };
+  });
 
-  const booking = db.prepare(`${EVENT_BOOKING_SELECT} WHERE eb.id = ?`).get(bookingId);
+  const booking = await db.prepare(`${EVENT_BOOKING_SELECT} WHERE eb.id = ?`).get(bookingId);
   res.status(201).json({ booking, perks: q.perks });
 });
 
 /** One event pass (for the e-ticket page). */
-router.get('/bookings/:code', requireAuth, (req, res) => {
-  const booking = db
+router.get('/bookings/:code', requireAuth, async (req, res) => {
+  const booking = await db
     .prepare(`${EVENT_BOOKING_SELECT} WHERE eb.code = ?`)
     .get(String(req.params.code).toUpperCase());
   if (!booking) throw notFound('Event booking not found');
@@ -174,8 +174,8 @@ router.get('/bookings/:code', requireAuth, (req, res) => {
   res.json({ booking });
 });
 
-router.post('/bookings/:code/cancel', requireAuth, (req, res) => {
-  const booking = db
+router.post('/bookings/:code/cancel', requireAuth, async (req, res) => {
+  const booking = await db
     .prepare(`${EVENT_BOOKING_SELECT} WHERE eb.code = ?`)
     .get(String(req.params.code).toUpperCase());
   if (!booking) throw notFound('Event booking not found');
@@ -191,28 +191,28 @@ router.post('/bookings/:code/cancel', requireAuth, (req, res) => {
   const fee = booking.ticket_amount * config.cancellationFeePercent;
   const refund = Math.max(0, Math.round((booking.total - booking.convenience_fee - fee) * 100) / 100);
 
-  db.transaction(() => {
-    const result = db.prepare("UPDATE event_bookings SET status = 'CANCELLED', refund_amount = ?, cancelled_at = datetime('now') WHERE id = ? AND status = 'CONFIRMED' AND checked_in_at IS NULL")
+  await db.transaction(async (tx) => {
+    const result = await tx.prepare("UPDATE event_bookings SET status = 'CANCELLED', refund_amount = ?, cancelled_at = datetime('now') WHERE id = ? AND status = 'CONFIRMED' AND checked_in_at IS NULL")
       .run(refund, booking.id);
     if (!result.changes) throw conflict('This ticket can no longer be cancelled');
-    db.prepare('UPDATE event_tiers SET sold = MAX(0, sold - ?) WHERE id = ?')
-      .run(booking.quantity, booking.tier_id);
-  })();
+    await tx.prepare('UPDATE event_tiers SET sold = CASE WHEN sold > @quantity THEN sold - @quantity ELSE 0 END WHERE id = @tierId')
+      .run({ quantity: booking.quantity, tierId: booking.tier_id });
+  });
 
-  const updated = db.prepare(`${EVENT_BOOKING_SELECT} WHERE eb.id = ?`).get(booking.id);
+  const updated = await db.prepare(`${EVENT_BOOKING_SELECT} WHERE eb.id = ?`).get(booking.id);
   res.json({ booking: updated, refund });
 });
 
 /* ----------------------------- Single Event ----------------------------- */
 
-router.get('/:id', (req, res) => {
-  const row = db
+router.get('/:id', async (req, res) => {
+  const row = await db
     .prepare(`${EVENT_SELECT} WHERE e.id = ? OR e.slug = ?`)
-    .get(Number(req.params.id) || -1, String(req.params.id));
+    .get(toId(req.params.id), String(req.params.id));
   if (!row || row.status === 'archived') throw notFound('Event not found');
 
-  const tiers = db
-    .prepare('SELECT *, MAX(0, capacity - sold) AS remaining FROM event_tiers WHERE event_id = ? ORDER BY price ASC')
+  const tiers = await db
+    .prepare('SELECT *, CASE WHEN sold < capacity THEN capacity - sold ELSE 0 END AS remaining FROM event_tiers WHERE event_id = ? ORDER BY price ASC, id')
     .all(row.id);
 
   res.json({ event: { ...formatEventRow(row), tiers } });

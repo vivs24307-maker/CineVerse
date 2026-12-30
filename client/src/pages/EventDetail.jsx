@@ -8,6 +8,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { ErrorBox, Loader, Poster, useAsync } from '../components/ui.jsx';
 import { eventArt, fmtDate, fmtDuration, fmtTime, inr } from '../utils.js';
 import SaveButton from '../components/SaveButton.jsx';
+import PracticeNotice from '../components/PracticeNotice.jsx';
 
 const DINING_SLOTS = ['18:30', '19:30', '20:30', '21:30'];
 const PAYMENT_METHODS = [
@@ -247,6 +248,8 @@ export default function EventDetail() {
               </div>
             </>
           )}
+
+          <PracticeNotice />
 
           <div className="event-summary-box">
             <div className="row between small">

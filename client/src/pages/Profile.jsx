@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useCity } from '../context/CityContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { ErrorBox, Modal, useAsync } from '../components/ui.jsx';
+import PracticeNotice from '../components/PracticeNotice.jsx';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -131,7 +132,7 @@ export default function Profile() {
           <div><dt>Premium · 30 days</dt><dd>₹299</dd></div>
           <div className="total"><dt>Amount payable</dt><dd>₹299</dd></div>
         </dl>
-        <p className="muted small">Demo payment — nothing will be charged.</p>
+        <PracticeNotice>Nothing is charged for this membership.</PracticeNotice>
         <button className="btn btn-gold btn-block btn-lg" disabled={busy} onClick={upgrade}>{busy ? 'Processing…' : 'Pay ₹299'}</button>
       </Modal>
     </div>

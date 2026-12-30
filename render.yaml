@@ -1,0 +1,31 @@
+# Render Blueprint: one free web service that runs the API and serves the built React app.
+# The database is a free Neon PostgreSQL project. Step by step: docs/deploy.md
+services:
+  - type: web
+    name: cineverse
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # vite is a dev dependency, and Render builds with NODE_ENV=production
+    buildCommand: npm ci --prefix server && npm ci --prefix client --include=dev && npm run build
+    startCommand: npm start
+    # Does not touch the database, so health checks never keep Neon awake
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Proxies in front of the app on Render; the first address in the request log should be the visitor's
+      - key: TRUST_PROXY
+        value: "3"
+      - key: JWT_SECRET
+        generateValue: true
+      # sync: false = Render asks for the value once and keeps it private. Never write these in this file.
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

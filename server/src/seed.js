@@ -13,58 +13,48 @@ export const slugify = (s) =>
 
 const TABLES = ['event_bookings', 'event_tiers', 'events', 'venues', 'booked_seats', 'bookings', 'seat_holds', 'reviews', 'shows', 'screens', 'theatres', 'movies', 'users', 'cities', 'coupons', 'food_items'];
 
-export function seed(db, { reset = false, demoAccounts = !config.isProd } = {}) {
-  if (reset) {
-    db.transaction(() => {
-      for (const t of TABLES) db.prepare(`DELETE FROM ${t}`).run();
-      db.prepare("DELETE FROM sqlite_sequence").run();
-    })();
-  }
+export async function seed(db, { reset = false, demoAccounts = !config.isProd } = {}) {
+  if (reset) await db.truncate(TABLES);
 
-  const alreadySeeded = db.prepare('SELECT COUNT(*) AS n FROM cities').get().n > 0;
+  const alreadySeeded = (await db.prepare('SELECT COUNT(*) AS n FROM cities').get()).n > 0;
   if (alreadySeeded) {
-    syncCatalogue(db);
+    await syncCatalogue(db);
     return false;
   }
 
-  db.transaction(() => {
+  await db.transaction(async (tx) => {
     const cityIds = {};
-    const insCity = db.prepare('INSERT INTO cities (name, slug, state) VALUES (?, ?, ?)');
-    for (const c of data.cities) cityIds[c.slug] = insCity.run(c.name, c.slug, c.state).lastInsertRowid;
+    for (const c of data.cities) {
+      cityIds[c.slug] = (await tx.prepare('INSERT INTO cities (name, slug, state) VALUES (?, ?, ?) RETURNING id').get(c.name, c.slug, c.state)).id;
+    }
+    for (const t of data.theatres) await insertTheatre(tx, cityIds[t.city], t);
 
-    const insTheatre = db.prepare('INSERT INTO theatres (city_id, name, brand, address, amenities) VALUES (?, ?, ?, ?, ?)');
-    const insScreen = db.prepare('INSERT INTO screens (theatre_id, name, format, layout) VALUES (?, ?, ?, ?)');
-    for (const t of data.theatres) {
-      const tid = insTheatre.run(cityIds[t.city], t.name, t.brand, t.address, JSON.stringify(t.amenities)).lastInsertRowid;
-      for (const s of t.screens) insScreen.run(tid, s.name, s.format, JSON.stringify(s.layout));
+    const movieIds = [];
+    const known = new Map();
+    for (const movie of data.movies) {
+      const slug = slugify(movie.title);
+      if (!known.has(slug)) known.set(slug, await insertMovie(tx, movie));
+      movieIds.push(known.get(slug));
     }
 
-    const findMovie = db.prepare('SELECT id FROM movies WHERE slug = ?');
-    const movieIds = data.movies.map((movie) => {
-      const slug = slugify(movie.title);
-      if (!findMovie.get(slug)) insertMovie(db, movie);
-      return findMovie.get(slug).id;
-    });
-
-    const insFood = db.prepare('INSERT INTO food_items (name, category, price, emoji, veg) VALUES (?, ?, ?, ?, ?)');
-    for (const f of data.foodItems) insFood.run(f.name, f.category, f.price, f.emoji, f.veg ?? 1);
-
-    const insCoupon = db.prepare(`INSERT INTO coupons (code, description, type, value, max_discount, min_amount)
-                                  VALUES (@code, @description, @type, @value, @max_discount, @min_amount)`);
-    for (const c of data.coupons) insCoupon.run(c);
+    for (const f of data.foodItems) {
+      await tx.prepare('INSERT INTO food_items (name, category, price, emoji, veg) VALUES (?, ?, ?, ?, ?)').run(f.name, f.category, f.price, f.emoji, f.veg ?? 1);
+    }
+    for (const c of data.coupons) {
+      await tx.prepare(`INSERT INTO coupons (code, description, type, value, max_discount, min_amount)
+                        VALUES (@code, @description, @type, @value, @max_discount, @min_amount)`).run(c);
+    }
 
     // The demo logins have well-known passwords, so they are never created in production.
     if (demoAccounts) {
-      const insUser = db.prepare(`INSERT INTO users (name, email, password_hash, role, plan, city_id)
-                                  VALUES (?, ?, ?, ?, ?, ?)`);
       const userIds = {};
       for (const u of data.users) {
-        userIds[u.email] = insUser.run(u.name, u.email, bcrypt.hashSync(u.password, 10), u.role, u.plan, cityIds.mumbai).lastInsertRowid;
+        userIds[u.email] = (await tx.prepare(`INSERT INTO users (name, email, password_hash, role, plan, city_id)
+          VALUES (?, ?, ?, ?, ?, ?) RETURNING id`).get(u.name, u.email, await bcrypt.hash(u.password, 10), u.role, u.plan, cityIds.mumbai)).id;
       }
 
       // A few starter reviews (by the demo user) so ratings aren't empty on a fresh install
       const demoId = userIds['demo@cineverse.com'];
-      const insReview = db.prepare('INSERT INTO reviews (movie_id, user_id, rating, comment) VALUES (?, ?, ?, ?)');
       const starters = [
         [1, 9, 'Gripping from start to end. Ranveer is in top form!'],
         [12, 9, 'Watch it in IMAX. The sound design is unreal.'],
@@ -73,23 +63,32 @@ export function seed(db, { reset = false, demoAccounts = !config.isProd } = {}) 
         [5, 8, 'Funny and scary at the same time.'],
       ];
       for (const [movieNumber, rating, comment] of starters) {
-        insReview.run(movieIds[movieNumber - 1], demoId, rating, comment);
+        await tx.prepare('INSERT INTO reviews (movie_id, user_id, rating, comment) VALUES (?, ?, ?, ?)').run(movieIds[movieNumber - 1], demoId, rating, comment);
       }
     }
-  })();
-
-  setMeta(db, 'programme_version', PROGRAMME_VERSION);
-  ensureShows(db);
-  ensureEventsSeeded(db);
+    await setMeta(tx, 'programme_version', PROGRAMME_VERSION);
+    await ensureShows(tx);
+    await ensureEventsSeeded(tx);
+  });
   return true;
 }
 
-function insertMovie(db, m) {
-  db.prepare(`
+async function insertScreen(db, theatreId, s) {
+  await db.prepare('INSERT INTO screens (theatre_id, name, format, layout) VALUES (?, ?, ?, ?)').run(theatreId, s.name, s.format, JSON.stringify(s.layout));
+}
+
+async function insertTheatre(db, cityId, t) {
+  const { id } = await db.prepare('INSERT INTO theatres (city_id, name, brand, address, amenities) VALUES (?, ?, ?, ?, ?) RETURNING id')
+    .get(cityId, t.name, t.brand, t.address, JSON.stringify(t.amenities));
+  for (const s of t.screens) await insertScreen(db, id, s);
+}
+
+async function insertMovie(db, m) {
+  const { id } = await db.prepare(`
     INSERT INTO movies (title, slug, genres, languages, duration_min, certificate, release_date, description,
                         director, cast_list, poster_url, backdrop_url, status, tagline, featured, has_3d)
     VALUES (@title, @slug, @genres, @languages, @duration_min, @certificate, @release_date, @description,
-            @director, @cast_list, @poster_url, @backdrop_url, @status, @tagline, @featured, @has_3d)`).run({
+            @director, @cast_list, @poster_url, @backdrop_url, @status, @tagline, @featured, @has_3d) RETURNING id`).get({
     title: m.title,
     slug: slugify(m.title),
     genres: JSON.stringify(m.genres),
@@ -107,6 +106,7 @@ function insertMovie(db, m) {
     featured: m.featured ? 1 : 0,
     has_3d: m.has_3d ? 1 : 0,
   });
+  return id;
 }
 
 /**
@@ -114,46 +114,46 @@ function insertMovie(db, m) {
  * adds new films and screens from seedData, and re-plans future shows when the programme rules change.
  * Users, bookings, reviews and anything edited in the admin dashboard are left alone.
  */
-export function syncCatalogue(db) {
-  db.transaction(() => {
-    const known = new Set(db.prepare('SELECT slug FROM movies').all().map((r) => r.slug));
+export async function syncCatalogue(db) {
+  await db.transaction(async (tx) => {
+    // Read everything first and only write what is missing: this runs on every start
+    const known = new Map((await tx.prepare('SELECT slug, has_3d FROM movies').all()).map((m) => [m.slug, m]));
     for (const m of data.movies) {
-      if (!known.has(slugify(m.title))) insertMovie(db, m);
-      else if (m.has_3d) db.prepare('UPDATE movies SET has_3d = 1 WHERE slug = ?').run(slugify(m.title));
+      const slug = slugify(m.title);
+      if (!known.has(slug)) {
+        await insertMovie(tx, m);
+        known.set(slug, { has_3d: m.has_3d ? 1 : 0 });
+      } else if (m.has_3d && !known.get(slug).has_3d) {
+        await tx.prepare('UPDATE movies SET has_3d = 1 WHERE slug = ?').run(slug);
+      }
     }
 
     // Screens stored before formats existed ('2D' / '3D') become standard screens
-    for (const s of db.prepare('SELECT id, format FROM screens').all()) {
+    const screens = await tx.prepare('SELECT id, theatre_id, name, format FROM screens').all();
+    for (const s of screens) {
       const tech = normaliseTech(s.format);
-      if (tech !== s.format) db.prepare('UPDATE screens SET format = ? WHERE id = ?').run(tech, s.id);
+      if (tech !== s.format) await tx.prepare('UPDATE screens SET format = ? WHERE id = ?').run(tech, s.id);
     }
-    const findCity = db.prepare('SELECT id FROM cities WHERE slug = ?');
-    const findTheatre = db.prepare('SELECT id FROM theatres WHERE name = ?');
-    const insTheatre = db.prepare('INSERT INTO theatres (city_id, name, brand, address, amenities) VALUES (?, ?, ?, ?, ?)');
-    const findScreen = db.prepare('SELECT id FROM screens WHERE theatre_id = ? AND name = ?');
-    const insScreen = db.prepare('INSERT INTO screens (theatre_id, name, format, layout) VALUES (?, ?, ?, ?)');
+    const cities = new Map((await tx.prepare('SELECT id, slug FROM cities').all()).map((c) => [c.slug, c.id]));
+    const theatres = new Map((await tx.prepare('SELECT id, name FROM theatres').all()).map((t) => [t.name, t.id]));
     let addedTheatres = false;
     for (const t of data.theatres) {
-      let theatre = findTheatre.get(t.name);
-      if (!theatre) {
-        const city = findCity.get(t.city);
-        if (!city) continue;
-        const tid = insTheatre.run(city.id, t.name, t.brand, t.address, JSON.stringify(t.amenities)).lastInsertRowid;
-        theatre = { id: tid };
+      if (!theatres.has(t.name)) {
+        if (!cities.has(t.city)) continue;
+        await insertTheatre(tx, cities.get(t.city), t);
         addedTheatres = true;
+        continue;
       }
+      const theatreId = theatres.get(t.name);
       for (const s of t.screens) {
-        if (!findScreen.get(theatre.id, s.name)) insScreen.run(theatre.id, s.name, s.format, JSON.stringify(s.layout));
+        if (!screens.some((row) => row.theatre_id === theatreId && row.name === s.name)) await insertScreen(tx, theatreId, s);
       }
     }
-    if (addedTheatres) clearUnsoldFutureShows(db);
-
-    if (getMeta(db, 'programme_version') !== String(PROGRAMME_VERSION)) {
-      clearUnsoldFutureShows(db);
-      setMeta(db, 'programme_version', PROGRAMME_VERSION);
-    }
-  })();
-  ensureEventsSeeded(db);
+    const newRules = await getMeta(tx, 'programme_version') !== String(PROGRAMME_VERSION);
+    if (addedTheatres || newRules) await clearUnsoldFutureShows(tx);
+    if (newRules) await setMeta(tx, 'programme_version', PROGRAMME_VERSION);
+    await ensureEventsSeeded(tx);
+  });
 }
 
 function localFutureDateTime(daysAhead, timeStr) {
@@ -165,59 +165,46 @@ function localFutureDateTime(daysAhead, timeStr) {
  * Move every past event that nobody booked forward by whole weeks (same weekday and time).
  * Events with bookings are left alone so people's passes keep their real date.
  */
-export function rollEventsForward(db) {
+export async function rollEventsForward(db) {
   // Compare with the current time, not midnight: an event earlier today has already happened
   const now = new Date();
   const demoSlugs = eventsData.events.map((event) => slugify(event.title));
-  const stale = db.prepare(`
+  const stale = await db.prepare(`
     SELECT id, starts_at FROM events e
     WHERE e.starts_at < ? AND e.status = 'upcoming'
       AND e.slug IN (${demoSlugs.map(() => '?').join(', ')})
       AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(toLocalDateTime(now), ...demoSlugs);
-  const upd = db.prepare('UPDATE events SET starts_at = ? WHERE id = ?');
-  db.transaction(() => {
+  if (!stale.length) return 0;
+  await db.transaction(async (tx) => {
     for (const ev of stale) {
       let date = parseLocal(ev.starts_at);
       while (date <= now) date = addDays(date, 7);
-      upd.run(toLocalDateTime(date), ev.id);
+      await tx.prepare('UPDATE events SET starts_at = ? WHERE id = ?').run(toLocalDateTime(date), ev.id);
     }
-  })();
+  });
   return stale.length;
 }
 
 /** Seeds events and venues. Re-running only adds the ones a database does not have yet (matched by slug). */
-export function ensureEventsSeeded(db) {
-  const cities = db.prepare('SELECT id, slug FROM cities').all();
+export async function ensureEventsSeeded(db) {
+  const cities = await db.prepare('SELECT id, slug FROM cities').all();
   if (!cities.length) return;
   const cityBySlug = Object.fromEntries(cities.map((c) => [c.slug, c.id]));
 
-  db.transaction(() => {
+  await db.transaction(async (tx) => {
     const venueIds = {};
-    const findVenue = db.prepare('SELECT id FROM venues WHERE name = ? AND city_id = ?');
-    const insVenue = db.prepare(`
-      INSERT INTO venues (city_id, name, area, address, category, amenities, rating, price_for_two)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
+    const venues = await tx.prepare('SELECT id, name, city_id FROM venues').all();
     for (const v of eventsData.venues) {
       const cityId = cityBySlug[v.city];
       if (!cityId) continue;
-      const existing = findVenue.get(v.name, cityId);
-      venueIds[v.name] = existing
-        ? existing.id
-        : insVenue.run(cityId, v.name, v.area, v.address, v.category, JSON.stringify(v.amenities || []), v.rating ?? 4.5, v.price_for_two ?? null).lastInsertRowid;
+      const existing = venues.find((row) => row.name === v.name && row.city_id === cityId);
+      venueIds[v.name] = existing ? existing.id : (await tx.prepare(`
+        INSERT INTO venues (city_id, name, area, address, category, amenities, rating, price_for_two)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+        .get(cityId, v.name, v.area, v.address, v.category, JSON.stringify(v.amenities || []), v.rating ?? 4.5, v.price_for_two ?? null)).id;
     }
 
-    const insEvent = db.prepare(`
-      INSERT INTO events (title, slug, type, category, city_id, venue_id, artist_or_host, description, tagline,
-                          duration_min, age_limit, poster_url, backdrop_url, starts_at, price_min, featured, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming')
-    `);
-    const insTier = db.prepare(`
-      INSERT INTO event_tiers (event_id, name, description, price, capacity, sold)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-
-    const knownSlugs = new Set(db.prepare('SELECT slug FROM events').all().map((r) => r.slug));
+    const knownSlugs = new Set((await tx.prepare('SELECT slug FROM events').all()).map((r) => r.slug));
     for (const ev of eventsData.events) {
       if (knownSlugs.has(slugify(ev.title))) continue;
       const cityId = cityBySlug[ev.city];
@@ -225,25 +212,36 @@ export function ensureEventsSeeded(db) {
       if (!cityId || !venueId) continue;
       const priceMin = Math.min(...ev.tiers.map((t) => t.price));
       const startsAt = localFutureDateTime(ev.daysAhead, ev.time);
-      const eventId = insEvent.run(
+      const { id: eventId } = await tx.prepare(`
+        INSERT INTO events (title, slug, type, category, city_id, venue_id, artist_or_host, description, tagline,
+                            duration_min, age_limit, poster_url, backdrop_url, starts_at, price_min, featured, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming') RETURNING id`).get(
         ev.title, slugify(ev.title), ev.type, ev.category, cityId, venueId,
         ev.artist_or_host, ev.description, ev.tagline, ev.duration_min, ev.age_limit,
         ev.poster_url, ev.backdrop_url, startsAt, priceMin, ev.featured ? 1 : 0,
-      ).lastInsertRowid;
-
+      );
       for (const tier of ev.tiers) {
-        insTier.run(eventId, tier.name, tier.description, tier.price, tier.capacity, tier.sold || 0);
+        await tx.prepare('INSERT INTO event_tiers (event_id, name, description, price, capacity, sold) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(eventId, tier.name, tier.description, tier.price, tier.capacity, tier.sold || 0);
       }
     }
-  })();
+  });
 }
 
 // `npm run seed` -> wipe and re-seed the database
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const reset = process.argv.includes('--reset');
+  // With DATABASE_URL set this could be the live site, so wiping it needs an explicit second flag
+  if (reset && config.databaseUrl && !process.argv.includes('--wipe-postgres')) {
+    console.error('DATABASE_URL is set: this would delete every account and booking in that PostgreSQL database.');
+    console.error('If you really mean it: npm run seed --prefix server -- --wipe-postgres');
+    process.exit(1);
+  }
   const { db } = await import('./db.js');
-  seed(db, { reset: process.argv.includes('--reset') });
-  const count = (t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
-  console.log(`Seeded: ${count('cities')} cities, ${count('theatres')} theatres, ${count('movies')} movies, ${count('shows')} shows`);
+  await seed(db, { reset });
+  const count = async (t) => (await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get()).n;
+  console.log(`Seeded: ${await count('cities')} cities, ${await count('theatres')} theatres, ${await count('movies')} movies, ${await count('shows')} shows`);
   if (config.isProd) console.log('Production mode: demo accounts were not created.');
   else console.log('Logins -> admin@cineverse.com / admin123   |   demo@cineverse.com / demo123');
+  await db.close();
 }

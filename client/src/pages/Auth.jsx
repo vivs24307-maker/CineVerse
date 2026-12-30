@@ -58,11 +58,12 @@ export function Login() {
         {error && <p className="form-error">{error}</p>}
         <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Signing in…' : 'Continue'}</button>
       </form>
-      <div className="demo-creds">
+      {/* These accounts only exist on a developer's machine, never on the live site */}
+      {import.meta.env.DEV && <div className="demo-creds">
         <small className="muted">Demo accounts (click to fill):</small>
         <button className="link small" onClick={() => setForm({ email: 'demo@cineverse.com', password: 'demo123' })}>demo@cineverse.com / demo123</button>
         <button className="link small" onClick={() => setForm({ email: 'admin@cineverse.com', password: 'admin123' })}>admin@cineverse.com / admin123</button>
-      </div>
+      </div>}
       <p className="muted small">New here? <Link className="link" to="/register" state={location.state}>Create an account</Link></p>
     </AuthShell>
   );

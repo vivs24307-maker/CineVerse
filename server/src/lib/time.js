@@ -22,3 +22,8 @@ export function parseLocal(str) {
 export function isValidDate(str) {
   return /^\d{4}-\d{2}-\d{2}$/.test(str) && !Number.isNaN(parseLocal(str).getTime());
 }
+
+/** UTC in the format of the created_at columns: 'YYYY-MM-DD HH:MM:SS'. */
+export function toUtcDateTime(d = new Date()) {
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}

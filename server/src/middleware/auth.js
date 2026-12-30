@@ -41,39 +41,41 @@ function readCookie(req, name) {
   return null;
 }
 
-function loadUser(req) {
+async function loadUser(req) {
   const token = readCookie(req, config.authCookieName);
   if (!token) return null;
+  let payload;
   try {
-    const payload = jwt.verify(token, config.jwtSecret);
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
-    if (!user) return null;
-    // Lazily downgrade expired memberships
-    if (user.plan === 'Premium' && user.plan_expires && new Date(user.plan_expires) < new Date()) {
-      db.prepare("UPDATE users SET plan = 'Basic', plan_expires = NULL WHERE id = ?").run(user.id);
-      user.plan = 'Basic';
-      user.plan_expires = null;
-    }
-    return user;
+    payload = jwt.verify(token, config.jwtSecret);
   } catch {
     return null;
   }
+  // A database problem must surface as an error, not look like "you are logged out"
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+  if (!user) return null;
+  // Lazily downgrade expired memberships
+  if (user.plan === 'Premium' && user.plan_expires && new Date(user.plan_expires) < new Date()) {
+    await db.prepare("UPDATE users SET plan = 'Basic', plan_expires = NULL WHERE id = ?").run(user.id);
+    user.plan = 'Basic';
+    user.plan_expires = null;
+  }
+  return user;
 }
 
 /** Attaches req.user if a valid token is present, but never blocks. */
-export function optionalAuth(req, _res, next) {
-  req.user = loadUser(req);
+export async function optionalAuth(req, _res, next) {
+  req.user = await loadUser(req);
   next();
 }
 
-export function requireAuth(req, _res, next) {
-  req.user = loadUser(req);
+export async function requireAuth(req, _res, next) {
+  req.user = await loadUser(req);
   if (!req.user) return next(unauthorized());
   next();
 }
 
-export function requireAdmin(req, _res, next) {
-  req.user = loadUser(req);
+export async function requireAdmin(req, _res, next) {
+  req.user = await loadUser(req);
   if (!req.user) return next(unauthorized());
   if (req.user.role !== 'admin') return next(forbidden('Admins only'));
   next();

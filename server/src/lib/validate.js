@@ -19,11 +19,17 @@ export function assertStrongPassword(value, label = 'Password') {
 
 export function toInt(value, name) {
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) throw badRequest(`Invalid ${name}`);
+  if (!Number.isSafeInteger(n) || n < 1) throw badRequest(`Invalid ${name}`);
   return n;
+}
+
+/** For "id or slug" lookups: the id, or -1 (matches nothing) when the value is not one. */
+export function toId(value) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : -1;
 }
 
 export function cleanString(value, max = 500) {
   if (value === undefined || value === null) return null;
-  return String(value).trim().slice(0, max);
+  return String(value).replaceAll('\0', '').trim().slice(0, max); // PostgreSQL text cannot contain NUL
 }

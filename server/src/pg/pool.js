@@ -1,9 +1,10 @@
 import pg from 'pg';
 
-const INT8 = 20;
-// Ids, COUNT(*) and epoch-ms columns are BIGINT, which pg returns as strings. They all fit in a JS number.
+// Ids, COUNT(*) and epoch-ms columns are BIGINT, sums and averages NUMERIC. pg returns both as strings; all of ours
+// fit in a JS number.
+const NUMBERS = new Set([20, 1700]);
 const types = {
-  getTypeParser: (oid, format) => (oid === INT8 && format !== 'binary' ? Number : pg.types.getTypeParser(oid, format)),
+  getTypeParser: (oid, format) => (NUMBERS.has(oid) && format !== 'binary' ? Number : pg.types.getTypeParser(oid, format)),
 };
 
 export function createPool(connectionString, options = {}) {
