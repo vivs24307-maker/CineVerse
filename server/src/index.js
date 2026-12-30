@@ -4,7 +4,7 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { rollEventsForward, seed } from './seed.js';
 import { ensureShows } from './lib/shows.js';
-import { notifySeats, startSeatEvents, stopSeatEvents } from './lib/events.js';
+import { notifySeats, startSeatEvents, stopSeatEvents, watchedShows } from './lib/events.js';
 import { seatInventory } from './lib/seatInventory.js';
 
 await startSeatEvents();
@@ -17,8 +17,13 @@ if (added) console.log(`🎬 Scheduled ${added} new shows`);
 
 // Housekeeping: keep the programme 7 days ahead and release expired seat holds.
 setInterval(() => { ensureShows(db); rollEventsForward(db); }, 60 * 60 * 1000).unref();
+// Expired holds never block a seat (every read and hold ignores them), so the sweep only has to refresh seat maps
+// that are open right now. With nobody watching it makes no query, which lets a serverless database go to sleep.
+await seatInventory.expireHolds();
 setInterval(() => {
-  seatInventory.expireHolds().then((shows) => shows.forEach(notifySeats)).catch((error) => console.error('Could not expire seat holds:', error));
+  const watched = watchedShows();
+  if (!watched.length) return;
+  seatInventory.expireHolds(watched).then((shows) => shows.forEach(notifySeats)).catch((error) => console.error('Could not expire seat holds:', error));
 }, 30_000).unref();
 
 const stopCatalogueSync = startCatalogueSync(db);

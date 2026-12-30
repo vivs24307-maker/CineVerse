@@ -42,3 +42,15 @@ test('Redis relays seat signals between instances without echoing to the sender'
     consumer.stop();
   }
 });
+
+test('watchedShows lists only shows with an open seat map', () => {
+  const events = createSeatEvents();
+  const offA = events.onSeatsChanged(7, () => {});
+  const offB = events.onSeatsChanged(7, () => {});
+  const offC = events.onSeatsChanged(9, () => {});
+  assert.deepEqual(events.watchedShows().sort(), [7, 9]);
+  offA(); offC();
+  assert.deepEqual(events.watchedShows(), [7]);
+  offB();
+  assert.deepEqual(events.watchedShows(), []);
+});

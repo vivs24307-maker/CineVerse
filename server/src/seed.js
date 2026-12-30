@@ -166,18 +166,19 @@ function localFutureDateTime(daysAhead, timeStr) {
  * Events with bookings are left alone so people's passes keep their real date.
  */
 export function rollEventsForward(db) {
-  const today = parseLocal(toLocalDate());
+  // Compare with the current time, not midnight: an event earlier today has already happened
+  const now = new Date();
   const demoSlugs = eventsData.events.map((event) => slugify(event.title));
   const stale = db.prepare(`
     SELECT id, starts_at FROM events e
     WHERE e.starts_at < ? AND e.status = 'upcoming'
       AND e.slug IN (${demoSlugs.map(() => '?').join(', ')})
-      AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(localFutureDateTime(0, '00:00'), ...demoSlugs);
+      AND NOT EXISTS (SELECT 1 FROM event_bookings b WHERE b.event_id = e.id)`).all(toLocalDateTime(now), ...demoSlugs);
   const upd = db.prepare('UPDATE events SET starts_at = ? WHERE id = ?');
   db.transaction(() => {
     for (const ev of stale) {
       let date = parseLocal(ev.starts_at);
-      while (date < today) date = addDays(date, 7);
+      while (date <= now) date = addDays(date, 7);
       upd.run(toLocalDateTime(date), ev.id);
     }
   })();

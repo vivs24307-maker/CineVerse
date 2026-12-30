@@ -6,4 +6,5 @@ export const {
   stop: stopSeatEvents,
   notifySeats,
   onSeatsChanged,
+  watchedShows,
 } = createSeatEvents({ redisUrl: config.redisUrl });

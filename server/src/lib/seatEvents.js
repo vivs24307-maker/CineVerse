@@ -61,5 +61,10 @@ export function createSeatEvents({ redisUrl, logger = console } = {}) {
     return () => emitter.off(key, listener);
   }
 
-  return { start, stop, notifySeats, onSeatsChanged };
+  /** Shows whose seat map someone has open right now (on this server). */
+  function watchedShows() {
+    return emitter.eventNames().map((key) => Number(key.slice('show:'.length)));
+  }
+
+  return { start, stop, notifySeats, onSeatsChanged, watchedShows };
 }

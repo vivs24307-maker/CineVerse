@@ -81,9 +81,10 @@ export function createSqliteSeatInventory(db) {
     async cancelBooking(bookingId, refund) {
       cancel.immediate(bookingId, refund);
     },
-    async expireHolds() {
+    /** Clears expired holds (optionally only for some shows) and returns the shows whose seats were released. */
+    async expireHolds(showIds = null) {
       const shows = [];
-      purgeExpiredHolds(db, (showId) => shows.push(showId));
+      purgeExpiredHolds(db, (showId) => shows.push(showId), showIds);
       return shows;
     },
   };
