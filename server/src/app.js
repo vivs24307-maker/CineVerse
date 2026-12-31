@@ -27,7 +27,7 @@ function databaseError(err) {
   return null;
 }
 
-export function createApp() {
+export function createApp({ checkCatalogue } = {}) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
 
@@ -42,6 +42,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => res.json({ ok: true, time: new Date().toISOString() }));
   app.use('/api', (_req, _res, next) => {
     app.locals.lastRequestAt = Date.now();
+    if (_req.method === 'GET') void checkCatalogue?.();
     next();
   });
   app.use('/api/auth', authRoutes);

@@ -251,7 +251,7 @@ coupons, food_items
 
 ## Live movie catalogue (India)
 
-Add a TMDB v3 API key as `TMDB_API_KEY` in `server/.env` and restart the API. CineVerse refreshes India's now-playing and upcoming catalogue on startup if due and every six hours after a successful refresh. `TMDB_SYNC_HOURS=0` turns off scheduled updates. Use **Admin → Movies → Sync Live Movies (TMDB)** to refresh manually or check the last successful update.
+Add a TMDB v3 API key as `TMDB_API_KEY` in `server/.env` and restart the API. CineVerse checks for an overdue India catalogue refresh on startup and when visitors read the API. The default interval is six hours. Failed automatic checks retry on the next visit after 15 minutes. `TMDB_SYNC_HOURS=0` turns off automatic updates. Use **Admin → Movies → Sync Live Movies (TMDB)** to refresh manually or check the last successful update.
 
 TMDB supplies movie listings and metadata. Cinema times, seat inventory and payments are simulated. Catalogue refreshes preserve existing show IDs and bookings.
 

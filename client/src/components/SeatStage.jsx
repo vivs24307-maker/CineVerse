@@ -1,3 +1,7 @@
+import { motion, useReducedMotion } from 'motion/react';
+import MotionPrice from '../motion/MotionPrice.jsx';
+import { fade, fadeUp, spring } from '../motion/motion.js';
+import './seatMotion.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CinemaScene, webglAvailable } from '../three/CinemaScene.js';
 import { bestSeats, buildHall, upgradeOffer } from '../three/hallLayout.js';
@@ -20,6 +24,7 @@ export default function SeatStage({
   show, unavailable, initialSelected = [], maxSeats = 10, busy = false, disabled = false,
   onProceed, onExit, onClassicView, onUnsupported, onSelectionChange, notify = () => {}, payLabel = 'Pay',
 }) {
+  const reduced = useReducedMotion();
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   // Key on the layout's contents: live refreshes hand us a new (but identical) object every time,
@@ -100,12 +105,13 @@ export default function SeatStage({
 
   // On wide screens the ticket covers the right edge, so nudge the 3D picture left to keep it centred
   const hasTicket = selected.length > 0;
+  const compactPov = mode === 'pov' && !vip && !sheetOpen;
   useEffect(() => {
-    const apply = () => sceneRef.current?.setRightInset(hasTicket && window.innerWidth > 900 ? 340 : 0);
+    const apply = () => sceneRef.current?.setRightInset(hasTicket && !compactPov && window.innerWidth > 900 ? 340 : 0);
     apply();
     window.addEventListener('resize', apply);
     return () => window.removeEventListener('resize', apply);
-  }, [hasTicket, ready]);
+  }, [hasTicket, compactPov, ready]);
 
   const seatsInfo = selected.map((id) => hall.seatById.get(id)).filter(Boolean);
   const total = seatsInfo.reduce((sum, s) => sum + s.price, 0);
@@ -184,8 +190,9 @@ export default function SeatStage({
                 : 'This is exactly what you will see. Move the mouse to look around.';
 
   return (
-    <div className={`stage mode-${mode} ${lightsOff ? 'lights-off' : ''}`} ref={stageRef}>
+    <div className={`stage mode-${mode} ${lightsOff ? 'lights-off' : ''}`} ref={stageRef} data-lenis-prevent>
       <div className="stage-mount" ref={mountRef} />
+      <div className="seat-vignette" aria-hidden="true" />
 
       <header className="stage-top">
         <button className="stage-btn round" onClick={onExit} aria-label="Back">‹</button>
@@ -213,7 +220,7 @@ export default function SeatStage({
         </div>
       </header>
 
-      <nav className="stage-crumbs" aria-label="Where you are">
+      <motion.nav key={`${mode}:${activeBlock || 'hall'}`} initial="hidden" animate="shown" variants={reduced ? fade : fadeUp} className="stage-crumbs" aria-label="Where you are">
         <button className={mode === 'overview' ? 'here' : ''} onClick={() => sceneRef.current?.flyToOverview()}>🏛 Whole hall</button>
         {block && (
           <>
@@ -226,7 +233,7 @@ export default function SeatStage({
         {mode === 'pov' && <><i>›</i><button className="here">👁 Your view</button></>}
         {mode === 'free' && <><i>›</i><button className="here">✈ Free flight</button></>}
         {mode === 'tour' && <><i>›</i><button className="here">🎬 Tour</button></>}
-      </nav>
+      </motion.nav>
 
       {mode !== 'pov' && (
         <div className="flight-panel" role="group" aria-label="Fly through the auditorium">
@@ -262,17 +269,35 @@ export default function SeatStage({
         <div className="stage-pov">
           {vip ? <span className="pill pill-gold">★ {vip.category} view</span> : <span className="pill pill-gold">★ View score {avgScore}/10</span>}
           <strong>{vip ? `Seats ${vip.seats.join(', ')}` : selected.length > 1 ? `Seats ${selected.join(', ')}` : `Row ${seatsInfo[0]?.row} · Seat ${seatsInfo[0]?.col}`}</strong>
-          {!vip && <button className="stage-btn" onClick={() => flyToSelection(selected)}>← Back to seats</button>}
+          {!vip && <button className="stage-btn" onClick={() => { setSheetOpen(false); flyToSelection(selected); }}>← Back to seats</button>}
         </div>
       )}
 
-      {selected.length > 0 && (
-        <aside className={`eticket ${vip ? 'flipped' : ''} ${sheetOpen ? 'open' : ''}`}>
+      {compactPov && (
+        <button type="button" className="seat-ticket-pill stage-btn" onClick={() => setSheetOpen(true)}>
+          Ticket · {selected.join(', ')} · {inr(total)}
+        </button>
+      )}
+      {selected.length > 0 && !compactPov && (
+        <motion.aside initial={reduced ? { opacity: 0 } : { opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}
+          transition={reduced ? { duration: .2 } : spring} className={`eticket ${vip ? 'flipped' : ''} ${sheetOpen ? 'open' : ''}`}>
           <div className="eticket-inner">
             {/* ---------- front: your ticket ---------- */}
             <section className="eticket-face eticket-front" aria-hidden={Boolean(vip)}>
-              <button className="eticket-grip" onClick={() => setSheetOpen((v) => !v)} aria-label="Expand ticket"><i /></button>
-              <button className="eticket-view" onClick={() => sceneRef.current?.flyToSeats(selected)} title="Sit here">
+              <motion.button className="eticket-grip" type="button" aria-expanded={sheetOpen}
+                drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={.42} dragMomentum={false}
+                onDragEnd={(_, { offset, velocity }) => {
+                  if (offset.y > 54 || velocity.y > 500) {
+                    if (sheetOpen) setSheetOpen(false);
+                    else onExit?.();
+                  } else if (offset.y < -40) setSheetOpen(true);
+                }}
+                onClick={() => setSheetOpen((v) => !v)}>
+                {!sheetOpen && shot && <img src={shot} alt="" />}
+                <span>{sheetOpen ? 'Hide seat preview' : 'View from your seat'}</span>
+                <span aria-hidden="true">{sheetOpen ? '−' : '+'}</span>
+              </motion.button>
+              <button className="eticket-view" onClick={() => { sceneRef.current?.flyToSeats(selected); setSheetOpen(false); }} title="Sit here">
                 {shot ? <img src={shot} alt={`View of the screen from seat ${selected.join(', ')}`} /> : <div className="eticket-noshot" />}
                 <span className="eticket-view-tag">VIEW FROM YOUR SEAT</span>
                 <span className="eticket-score">★ {avgScore}</span>
@@ -293,7 +318,7 @@ export default function SeatStage({
               <div className="eticket-foot">
                 <div className="eticket-total">
                   <small>{summary}</small>
-                  <strong>{inr(total)}</strong>
+                  <MotionPrice value={total} />
                 </div>
                 {offer && (
                   <button className="eticket-upgrade" onClick={openUpgrade}>
@@ -301,7 +326,7 @@ export default function SeatStage({
                     <b>+{inr(offer.extra)}</b>
                   </button>
                 )}
-                <button className="btn btn-primary btn-block btn-lg" disabled={busy || disabled} onClick={() => onProceed(selected)}>
+                <button className="btn btn-primary btn-block btn-lg seat-pay-shimmer" disabled={busy || disabled} onClick={() => onProceed(selected)}>
                   {busy ? 'Holding your seats…' : `${payLabel} ${inr(total)} →`}
                 </button>
               </div>
@@ -335,7 +360,7 @@ export default function SeatStage({
               )}
             </section>
           </div>
-        </aside>
+        </motion.aside>
       )}
     </div>
   );

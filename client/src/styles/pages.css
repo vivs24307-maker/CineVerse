@@ -482,8 +482,15 @@ button.eticket-view:hover img { transform: scale(1.06); }
   .stage.mode-pov ~ .stage-live { display: none; }
   /* ticket becomes a bottom sheet: a compact bar that expands */
   .eticket { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; animation: rise 0.35s ease; }
-  .eticket-grip { display: grid; place-items: center; width: 100%; height: 22px; }
-  .eticket-grip i { width: 44px; height: 4px; border-radius: 4px; background: #d0d0da; }
+  .eticket-grip {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px;
+    padding: 5px 14px; color: #3c2640; background: #f4edf4; font-size: .8rem; font-weight: 750;
+  }
+  .eticket-grip img { width: 48px; height: 27px; border-radius: 4px; object-fit: cover; }
+  .eticket-grip span:last-child { margin-left: auto; font-size: 1.1rem; }
+  .eticket.open .eticket-view { max-height: 29svh; }
+  .eticket.open .eticket-view img { object-fit: contain; }
+  .eticket.open .eticket-face { max-height: calc(100svh - 92px); overflow-y: auto; }
   .eticket:not(.open) .eticket-front .eticket-view, .eticket:not(.open) .eticket-front .eticket-tear, .eticket:not(.open) .eticket-front .eticket-body > .muted { display: none; }
   .eticket:not(.open) .eticket-body { padding: 0 16px 6px; flex-direction: row; align-items: center; justify-content: space-between; }
   .eticket:not(.open) .eticket-body h3 { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

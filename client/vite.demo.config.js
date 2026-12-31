@@ -10,6 +10,6 @@ export default defineConfig({
     outDir: 'dist-demo',
     emptyOutDir: true,
     chunkSizeWarningLimit: 1200,
-    rollupOptions: { input: 'demo.html' },
+    rollupOptions: { input: 'demo.html', output: { codeSplitting: false } },
   },
 });

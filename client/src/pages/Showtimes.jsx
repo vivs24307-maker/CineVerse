@@ -80,6 +80,7 @@ export default function Showtimes() {
       </div>
 
       <div className="container section">
+        <p className="muted small">Demo showtimes and seat availability. Payments are simulated.</p>
         <div className="showtime-toolbar">
           <DateStrip dates={movieDates} value={q.data.date} onChange={(d) => update('date', d)} />
           <div className="chips">

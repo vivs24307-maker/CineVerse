@@ -1,3 +1,4 @@
+import TrailerFeed from '../components/TrailerFeed.jsx';
 import CinemaLobby from '../components/CinemaLobby.jsx';
 import { readRecentlyViewed } from '../lib/recentlyViewed.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -170,10 +171,10 @@ export default function Home() {
   const lobbyFilms = useMemo(() => (data?.[0].movies.length ? data[0].movies : data?.[5].movies || []).slice(0, 4), [data]);
 
   if (loading) {
-    return (<><CinemaLobby movies={lobbyFilms} citySlug={citySlug} /><SectionSkeleton count={6} /></>);
+    return (<><CinemaLobby movies={lobbyFilms} citySlug={citySlug} catalogue={data?.[0]} /><SectionSkeleton count={6} /></>);
   }
   if (error) {
-    return <><CinemaLobby movies={lobbyFilms} citySlug={citySlug} /><div className="container section"><ErrorBox error={error} onRetry={reload} /></div></>;
+    return <><CinemaLobby movies={lobbyFilms} citySlug={citySlug} catalogue={data?.[0]} /><div className="container section"><ErrorBox error={error} onRetry={reload} /></div></>;
   }
 
   const [{ movies }, { movies: upcoming }, { movies: top }, { coupons }, { events, countsByType }] = data;
@@ -185,8 +186,9 @@ export default function Home() {
 
   return (
     <div className="home">
-      <CinemaLobby movies={lobbyFilms} citySlug={citySlug} />
+      <CinemaLobby movies={lobbyFilms} citySlug={citySlug} catalogue={data?.[0]} />
       <Spotlight movies={movies.slice(0, 6)} citySlug={citySlug} />
+      <TrailerFeed movies={movies} />
 
       <section className="container explore" data-reveal="stagger">
         {EXPLORE.map((x) => {

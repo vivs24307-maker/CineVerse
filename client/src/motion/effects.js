@@ -11,7 +11,7 @@ import { canHover, prefersReducedMotion } from './prefs.js';
  *  - [data-reveal]      sections rise into view as you scroll (children stagger with [data-reveal="stagger"])
  *  - body.modal-open    the header blurs and dims while any pop-up is open
  */
-const GLIDER_HOSTS = '.tabs, .seg, .cat-strip, .event-type-tabs';
+const GLIDER_HOSTS = '.tabs, .seg, .event-type-tabs';
 const ACTIVE_CHILD = ':scope > .active, :scope > [aria-selected="true"]';
 const MODALS = '.modal-backdrop, .palette-backdrop, .modal-overlay';
 

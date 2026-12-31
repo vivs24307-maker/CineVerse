@@ -59,7 +59,7 @@ export function useCurtainLocation() {
     // the top bar switches what the section shows (e.g. Concerts → Comedy), which asks for one via state.
     const tabSwitch = location.state?.curtain && location.search !== prev.search;
     const sameSection = from === to && !tabSwitch;
-    const skip = sameSection || NO_CURTAIN.has(from) || NO_CURTAIN.has(to) || prefersReducedMotion();
+    const skip = location.state?.motionRoute || sameSection || NO_CURTAIN.has(from) || NO_CURTAIN.has(to) || prefersReducedMotion();
 
     timers.current.forEach(clearTimeout);
     timers.current = [];

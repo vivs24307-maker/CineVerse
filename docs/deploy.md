@@ -1,12 +1,12 @@
 # Putting CineVerse online for free (Render + Neon)
 
 One Render web service runs the API and serves the React app. Neon hosts the PostgreSQL database.
-Neither needs a payment card on its free plan. **If a page asks for a card, stop: you picked a paid option.**
+For a zero-cost demo, use Free plans in accounts without payment methods. Stop if asked for a card.
 
 ## 1. Create the database (Neon)
 
 1. Sign up at [neon.com](https://neon.com) and create a project. Region: **AWS Asia Pacific (Singapore)**.
-2. Press **Connect** and copy the connection string. It starts with `postgresql://` and ends with `sslmode=require`.
+2. Press **Connect** and copy the full connection string, including all SSL options.
    It contains the password, so do not put it in the repo, a chat or a screenshot.
 
 There is nothing to import. The app creates its tables and fills the catalogue the first time it starts.
@@ -24,7 +24,8 @@ There is nothing to import. The app creates its tables and fills the catalogue t
 
 3. Apply, and wait for the first deploy. The link looks like `https://cineverse-xxxx.onrender.com`.
 
-Optional: add `TMDB_API_KEY` under **Environment** for the live movie catalogue.
+Add `TMDB_API_KEY` under **Environment** for Now showing and Coming soon. With no key on a fresh database,
+use **Movies → Demo movies** to try booking. The server checks for due updates on startup and on API reads.
 The demo logins from the README do **not** exist on the live site.
 
 ## 3. Check it
@@ -38,9 +39,10 @@ The demo logins from the README do **not** exist on the live site.
 ## What "free" means
 
 - After 15 minutes without visitors Render sleeps. The next visit takes about a minute, so **open the site before a demo**.
-- Neon sleeps after 5 minutes without queries and wakes by itself. The app does not query while nobody is using it.
-- Neon Free allows 100 compute hours a month, 1 GB of storage and 5 GB of transfer. Render allows 750 hours a month.
-  Going over pauses the service until next month. Do not set up a pinger to keep the site awake; it burns those hours.
+- Neon can sleep after 5 minutes without queries. Health checks skip the database. Open seat maps can keep it active.
+- Neon Free includes 100 CU-hours per project per month. Render shares 750 free instance hours across a workspace each month.
+  Without a payment method, exhausting bandwidth can suspend services and exhausting build minutes can block new builds.
+  A payment method on file can lead to overage charges. Let idle services sleep.
 - Limits change: [Neon plans](https://neon.com/docs/introduction/plans), [Render free](https://render.com/docs/free).
 
 ## How the database code works

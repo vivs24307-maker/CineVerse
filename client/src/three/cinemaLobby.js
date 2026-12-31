@@ -65,6 +65,7 @@ export function mountCinemaLobby(host, movies, { select, availability, highlight
   let narrow = false;
   let lastFrame = 0;
   let hover = null;
+  let featuredPoster = null;
   let pointer = null;
   const parallax = new THREE.Vector2();
   const aim = new THREE.Vector2();
@@ -188,6 +189,34 @@ export function mountCinemaLobby(host, movies, { select, availability, highlight
     posters.push(poster);
   });
 
+  // One shared texture gives the lifted poster a gradient edge without another light or bloom pass.
+  const borderCanvas = document.createElement('canvas');
+  borderCanvas.width = 192;
+  borderCanvas.height = 288;
+  const borderContext = borderCanvas.getContext('2d');
+  const gradient = borderContext.createLinearGradient(0, 0, 192, 288);
+  gradient.addColorStop(0, '#ff80c8');
+  gradient.addColorStop(1, '#a17cff');
+  borderContext.shadowBlur = 11;
+  borderContext.shadowColor = '#c75abb';
+  borderContext.strokeStyle = gradient;
+  borderContext.lineWidth = 4;
+  borderContext.strokeRect(11, 11, 170, 266);
+  const borderTexture = new THREE.CanvasTexture(borderCanvas);
+  borderTexture.colorSpace = THREE.SRGBColorSpace;
+  textures.add(borderTexture);
+  const borderShape = new THREE.PlaneGeometry(1.99, 2.87);
+  geometries.add(borderShape);
+  for (const poster of posters) {
+    const borderMaterial = new THREE.MeshBasicMaterial({ map: borderTexture, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    materials.add(borderMaterial);
+    const edge = new THREE.Mesh(borderShape, borderMaterial);
+    edge.position.z = .008;
+    edge.visible = false;
+    poster.add(edge);
+    Object.assign(poster.userData, { edge, restingDepth: poster.position.z, restingScale: poster.scale.x });
+  }
+
   const ray = new THREE.Raycaster();
   const coords = new THREE.Vector2();
   function posterAt(event) {
@@ -231,11 +260,24 @@ export function mountCinemaLobby(host, movies, { select, availability, highlight
     if (next !== hover) {
       hover = next;
       canvas.style.cursor = hover ? 'pointer' : '';
-      highlight(hover?.userData.movie ?? null);
+      if (hover) focusPoster(hover);
     }
-    for (const poster of posters) poster.material.color.set(poster.userData.movie === hover?.userData.movie ? '#ffffff' : '#d0c3bd');
+    let liftingPoster = false;
+    for (const poster of posters) {
+      const active = poster === featuredPoster;
+      const { edge, restingDepth, restingScale, movie } = poster.userData;
+      const opacity = active ? 1 : 0;
+      const depth = restingDepth + (active && !reduced ? .22 : 0);
+      const scale = restingScale * (active && !reduced ? 1.065 : 1);
+      edge.material.opacity = THREE.MathUtils.damp(edge.material.opacity, opacity, 19, dt);
+      edge.visible = edge.material.opacity > .01;
+      poster.position.z = THREE.MathUtils.damp(poster.position.z, depth, reduced ? 1000 : 17, dt);
+      poster.scale.setScalar(THREE.MathUtils.damp(poster.scale.x, scale, reduced ? 1000 : 17, dt));
+      poster.material.color.set(movie === featuredPoster?.userData.movie ? '#ffffff' : '#d0c3bd');
+      liftingPoster ||= Math.abs(edge.material.opacity - opacity) > .01 || Math.abs(poster.position.z - depth) > .002;
+    }
     renderer.render(scene, camera);
-    if (Math.abs(position - destination) > .013 || Math.abs(look - targetLook) > .012 || Math.abs(verticalLook - targetVertical) > .012 || parallax.distanceTo(aim) > .002) requestFrame();
+    if (liftingPoster || Math.abs(position - destination) > .013 || Math.abs(look - targetLook) > .012 || Math.abs(verticalLook - targetVertical) > .012 || parallax.distanceTo(aim) > .002) requestFrame();
     else lastFrame = 0;
   }
 
@@ -283,11 +325,20 @@ export function mountCinemaLobby(host, movies, { select, availability, highlight
     requestFrame();
   }
 
+  function focusPoster(poster) {
+    if (poster === featuredPoster) return;
+    featuredPoster = poster;
+    highlight(poster.userData.movie);
+    requestFrame();
+  }
+
   function up(event) {
     if (pointerStart?.id !== event.pointerId) return;
-    const movie = !pointerStart.dragged && posterAt(event)?.userData.movie;
+    const poster = !pointerStart.dragged && posterAt(event);
     pointerStart = null;
-    if (movie) select(movie);
+    if (!poster) return;
+    if (event.pointerType === 'touch' && poster !== featuredPoster) focusPoster(poster);
+    else select(poster.userData.movie);
   }
 
   function leave() {
@@ -341,6 +392,7 @@ export function mountCinemaLobby(host, movies, { select, availability, highlight
       pointerStart = null;
       pointer = null;
       hover = null;
+      featuredPoster = null;
       canvas.style.cursor = 'default';
       requestFrame();
     },

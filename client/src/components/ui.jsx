@@ -1,3 +1,8 @@
+import { motion, useReducedMotion } from 'motion/react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { movieLinkState, posterLayoutId } from '../motion/movieNavigation.js';
+import { movieTrailer, useHoverPreview } from '../motion/trailerPreview.js';
+import PreviewVideo from './PreviewVideo.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { certClass, compact, fmtDate, titleCard } from '../utils.js';
@@ -54,13 +59,25 @@ export function RatingBadge({ rating, votes }) {
 }
 
 /** Poster card. `rank` turns it into a "Top 10" card with a big number beside it. */
-export function MovieCard({ movie, rank }) {
+export function MovieCard({ movie, rank, shared = false }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const reduced = useReducedMotion();
+  const hover = useHoverPreview(shared ? movieTrailer(movie) : null);
+  const href = `/movies/${movie.slug}`;
   const votes = movie.votes || 0;
   const soon = movie.status === 'coming_soon';
   const card = (
-    <Link to={`/movies/${movie.slug}`} className="movie-card" data-tilt="10">
-      <div className="movie-card-poster">
+    <Link to={href} className="movie-card" data-tilt="7"
+      onPointerEnter={hover.start} onPointerLeave={hover.stop}
+      onClick={(event) => {
+        if (!shared || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        navigate(href, { state: movieLinkState(movie, location) });
+      }}>
+      <motion.div className="movie-card-poster" layoutId={shared && !reduced ? posterLayoutId(location.key, movie.slug) : undefined}>
         <Poster src={movie.poster_url} alt={movie.title} />
+        <PreviewVideo source={hover.preview} title={`${movie.title} trailer preview`} className="movie-hover-video" />
         <span className="tilt-glare" aria-hidden="true" />
         <div className="movie-card-hover" aria-hidden="true">
           {movie.description && <p>{movie.description}</p>}
@@ -79,7 +96,7 @@ export function MovieCard({ movie, rank }) {
             ? <><span className="star">★</span> {movie.rating}/10 <span className="muted">{compact(votes)} vote{votes === 1 ? '' : 's'}</span></>
             : <span>{soon ? `Releasing ${movie.release_date ? fmtDate(movie.release_date, { day: 'numeric', month: 'short' }) : 'soon'}` : 'New · be the first to rate'}</span>}
         </div>
-      </div>
+      </motion.div>
       <div className="movie-card-body">
         <h3 title={movie.title}>{movie.title}</h3>
         <p className="muted">{movie.certificate} · {movie.genres.slice(0, 2).join(' / ')}</p>

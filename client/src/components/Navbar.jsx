@@ -1,3 +1,6 @@
+import { motion, useReducedMotion } from 'motion/react';
+import { spring } from '../motion/motion.js';
+import { useScrollThreshold } from '../motion/smoothScroll.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -38,7 +41,8 @@ export default function Navbar() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const scrolled = useScrollThreshold();
+  const reduced = useReducedMotion();
   const menuRef = useRef(null);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'dark');
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
@@ -69,18 +73,11 @@ export default function Navbar() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
   useEffect(() => { setMenuOpen(false); }, [location.pathname, location.search]);
 
   return (
     <>
-      <header className={`topbar ${scrolled ? 'scrolled' : ''}`}>
+      <header className={`topbar motion-topbar ${scrolled ? 'scrolled' : ''}`}>
         <div className="container topbar-row">
           <Link to="/" className="logo" aria-label="CineVerse home">
             <span className="logo-mark">▶</span><span>Cine<em>Verse</em></span>
@@ -135,17 +132,18 @@ export default function Navbar() {
           </div>
         </div>
 
-        <nav className="container cat-strip" aria-label="Categories">
+        <motion.nav layoutScroll className="container cat-strip motion-cat-strip" aria-label="Categories">
           {CATEGORIES.map((c) => {
             const Icon = c.icon;
             return (
               <NavLink key={c.to} to={c.to} state={{ curtain: true }} className={() => `cat-link ${isActive(c, location) ? 'active' : ''}`}>
                 <Icon size={16} />
                 <span>{c.label}</span>
+                {isActive(c, location) && <motion.span aria-hidden="true" className="cat-ink" layoutId={reduced ? undefined : "nav-ink"} transition={spring} />}
               </NavLink>
             );
           })}
-        </nav>
+        </motion.nav>
       </header>
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>

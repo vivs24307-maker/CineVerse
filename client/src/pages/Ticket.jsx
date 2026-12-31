@@ -52,13 +52,14 @@ export default function Ticket() {
   const q = useAsync(() => api.get(`/bookings/${code}`), [code]);
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (q.loading) return <Loader />;
+  const preview = state?.confirmed?.code === code ? state.confirmed : null;
+  if (q.loading && !preview) return <Loader />;
   if (q.error) return <div className="container section"><ErrorBox error={q.error} /></div>;
-  const b = q.data.booking;
+  const b = q.data?.booking || preview;
   const cancelled = b.status === 'CANCELLED';
 
   return (
-    <div className="container section narrow">
+    <div className={`container section narrow${state?.justBooked ? ' ticket-arrival' : ''}`}>
       {state?.justBooked && (
         <div className="success-banner">
           <div className="check">✓</div>

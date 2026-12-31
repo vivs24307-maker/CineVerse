@@ -1,6 +1,11 @@
+import { movieTrailer } from '../motion/trailerPreview.js';
+import { HeroSkeleton } from '../components/Skeleton.jsx';
+import { motion, useReducedMotion } from 'motion/react';
+import { posterLayoutId } from '../motion/movieNavigation.js';
+import { fade, fadeUp, stagger, transition } from '../motion/motion.js';
 import { useRecentlyViewed } from '../lib/recentlyViewed.js';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Box, Play, Ticket } from 'lucide-react';
 import { api, qs } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -51,6 +56,9 @@ function ReviewForm({ movieId, mine, onSaved }) {
 
 export default function MovieDetail() {
   const { id } = useParams();
+  const location = useLocation();
+  const reduced = useReducedMotion();
+  const initialMovie = location.state?.motionMovie?.slug === id ? location.state.motionMovie : null;
   const { user } = useAuth();
   const { citySlug } = useCity();
   const [trailerOpen, setTrailerOpen] = useState(false);
@@ -69,26 +77,29 @@ export default function MovieDetail() {
 
   useRecentlyViewed('movie', movieQ.loading ? null : movieQ.data?.movie);
 
-  if (movieQ.loading) return <Loader />;
+  if (movieQ.loading && !initialMovie) return <HeroSkeleton />;
   if (movieQ.error) return <div className="container section"><ErrorBox error={movieQ.error} /></div>;
-  const m = movieQ.data.movie;
+  const m = movieQ.data?.movie ?? initialMovie;
+  const entrance = reduced ? fade : fadeUp;
+  const trailer = movieTrailer(m);
 
   return (
     <>
       <section className="movie-banner">
-        <div className="movie-banner-bg" style={{ backgroundImage: `url("${m.backdrop_url || m.poster_url}")` }} />
+        <motion.div className="movie-banner-bg" initial="hidden" animate="shown" variants={fade} style={{ backgroundImage: `url("${m.backdrop_url || m.poster_url}")` }} />
         <div className="container movie-banner-inner">
-          <div className="movie-banner-poster"><Poster src={m.poster_url} alt={m.title} /></div>
-          <div className="movie-banner-info">
-            <h1>{m.title}</h1>
+          <motion.div className="movie-banner-poster" layoutId={reduced ? undefined : posterLayoutId(location.state?.posterKey, m.slug)}><Poster src={m.poster_url} alt={m.title} /></motion.div>
+          <motion.div className="movie-banner-info" initial="hidden" animate="shown" variants={{ shown: { transition: { staggerChildren: stagger } } }}>
+            {location.state?.posterKey && <motion.button type="button" variants={entrance} className="btn btn-ghost btn-sm" onClick={() => navigate(-1)}>← Back</motion.button>}
+            <motion.h1 variants={entrance}>{m.title}</motion.h1>
             {m.tagline && <p className="hero-tagline">{m.tagline}</p>}
-            <div className="rating-box">
+            <motion.div variants={entrance} className="rating-box">
               <RatingBadge rating={m.rating} votes={m.votes} />
               {user && <a href="#reviews" className="btn btn-ghost btn-sm">Rate now</a>}
-            </div>
-            <div className="chips">
+            </motion.div>
+            <motion.div variants={entrance} className="chips">
               {m.languages.map((l) => <span key={l} className="chip static">{l}</span>)}
-            </div>
+            </motion.div>
             {m.formats?.length > 0 && (
               <div className="format-row">
                 <small className="muted">Playing in</small>
@@ -97,37 +108,37 @@ export default function MovieDetail() {
                 ))}
               </div>
             )}
-            <p className="meta-row">
+            <motion.p variants={entrance} className="meta-row">
               <span>{fmtDuration(m.duration_min)}</span>·<span>{m.genres.join(', ')}</span>·<Cert value={m.certificate} />
               {m.release_date && <>·<span>{fmtDate(m.release_date, { day: 'numeric', month: 'short', year: 'numeric' })}</span></>}
-            </p>
-            <div className="hero-actions" style={{ marginTop: '1.25rem' }}>
+            </motion.p>
+            <motion.div variants={entrance} className="hero-actions" style={{ marginTop: '1.25rem' }}>
               {m.status === 'now_showing' ? (
                 <>
                   <Link to={`/movies/${m.slug}/tickets`} className="btn btn-primary btn-lg">
                     <Ticket size={18} /> Book tickets
                   </Link>
-                  <button className="btn btn-ghost btn-lg" onClick={() => jumpIn(m)}>
+                  <button className="btn btn-ghost btn-lg" onPointerEnter={() => void import('./SeatExperience.jsx').catch(() => {})} onFocus={() => void import('./SeatExperience.jsx').catch(() => {})} onClick={() => jumpIn(m)}>
                     <Box size={18} /> Pick seats in 3D
                   </button>
                 </>
               ) : (
                 <span className="pill">Releasing soon</span>
               )}
-              {m.trailer_url && (
+              {trailer && (
                 <button className="btn btn-ghost btn-lg" onClick={() => setTrailerOpen(true)}>
                   <Play size={18} /> Watch Trailer
                 </button>
               )}
               <SaveButton kind="movie" id={m.id} title={m.title} variant="glass" label />
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         </div>
       </section>
 
       {trailerOpen && (
         <TrailerModal
-          trailerUrl={m.trailer_url}
+          trailerUrl={trailer}
           title={m.title}
           onClose={() => setTrailerOpen(false)}
         />

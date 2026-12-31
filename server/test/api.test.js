@@ -1,4 +1,5 @@
 process.env.NODE_ENV = 'test';
+process.env.TMDB_API_KEY = '';
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ const { db, openDb } = await import('../src/db.js');
 const { seed } = await import('../src/seed.js');
 const { createApp } = await import('../src/app.js');
 const { config, resolveJwtSecret } = await import('../src/config.js');
-const { refreshCatalogue } = await import('../src/lib/catalogueSync.js');
+const { createCatalogueCheck, refreshCatalogue } = await import('../src/lib/catalogueSync.js');
 
 const app = createApp();
 // Each agent keeps its own cookie jar, i.e. behaves like one signed-in browser.
@@ -26,6 +27,29 @@ test('health check', async () => {
   const res = await request(app).get('/api/health');
   assert.equal(res.status, 200);
   assert.equal(res.body.ok, true);
+});
+
+test('health probes skip catalogue checks and concurrent visitors share a failed check with backoff', async () => {
+  let reads = 0;
+  const catalogue = {
+    prepare: () => ({ get: async () => {
+      reads++;
+      throw new Error('database offline');
+    } }),
+  };
+  const checkCatalogue = createCatalogueCheck(catalogue, { apiKey: 'test', intervalHours: 6, logger: { warn() {} } });
+  let visits = 0;
+  const preview = createApp({ checkCatalogue: () => {
+    visits++;
+    return checkCatalogue();
+  } });
+  await request(preview).get('/api/health').expect(200);
+  assert.equal(visits, 0);
+  await Promise.all([checkCatalogue(), checkCatalogue()]);
+  assert.equal(reads, 1);
+  await request(preview).get('/api/cities').expect(200);
+  assert.equal(visits, 1);
+  assert.equal(reads, 1);
 });
 
 test('production refuses to boot without a real JWT secret', () => {

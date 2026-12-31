@@ -1,3 +1,6 @@
+import { useReducedMotion } from 'motion/react';
+import BookingReveal from '../components/BookingReveal.jsx';
+import { duration } from '../motion/motion.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -54,6 +57,15 @@ export default function Checkout() {
   const [quoteRevision, setQuoteRevision] = useState(0);
   const [paying, setPaying] = useState(false);
   const [payStep, setPayStep] = useState(null);
+  const [confirmed, setConfirmed] = useState(null);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (!confirmed) return;
+    const timer = setTimeout(() => navigate(`/bookings/${confirmed.code}`, {
+      replace: true, state: { justBooked: true, confirmed, motionRoute: true },
+    }), (reduced ? duration.quick : duration.hero) * 1000);
+    return () => clearTimeout(timer);
+  }, [confirmed, navigate, reduced]);
 
   const foodList = useMemo(() => Object.entries(food).filter(([, q]) => q > 0).map(([id, qty]) => ({ id: Number(id), qty })), [food]);
 
@@ -95,7 +107,7 @@ export default function Checkout() {
     setPayStep('Confirming your seats…');
     try {
       const d = await api.post('/bookings', { ...basket, paymentMethod: method, expectedTotal: quote.total });
-      navigate(`/bookings/${d.booking.code}`, { replace: true, state: { justBooked: true } });
+      setConfirmed(d.booking);
     } catch (err) {
       setPayStep(null);
       setPaying(false);
@@ -109,7 +121,7 @@ export default function Checkout() {
   if (showQ.error) return <div className="container section"><ErrorBox error={showQ.error} /></div>;
   const show = showQ.data.show;
 
-  if (!seats.length || (expiresAt && left === 0)) {
+  if (!paying && (!seats.length || (expiresAt && left === 0))) {
     return (
       <div className="container section narrow center">
         <div className="card">
@@ -258,11 +270,11 @@ export default function Checkout() {
       </div>
 
       <Modal open={Boolean(payStep)}>
-        <div className="center pay-progress">
+        {confirmed ? <BookingReveal booking={confirmed} /> : <div className="center pay-progress">
           <div className="spinner big" />
           <h3>{payStep}</h3>
           <p className="muted">Please don't close this window.</p>
-        </div>
+        </div>}
       </Modal>
     </div>
   );

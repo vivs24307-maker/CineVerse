@@ -151,3 +151,48 @@
     text-align: center;
   }
 }
+
+.lobby-poster-reveal {
+  position: absolute;
+  z-index: 2;
+  right: clamp(18px, 5vw, 76px);
+  bottom: 28px;
+  width: min(410px, 41%);
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 11px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #251524, #19121e) padding-box,
+    linear-gradient(125deg, #ff82c5, #7854b9 62%, #3f284e) border-box;
+  box-shadow: 0 10px 38px #100713bb, 0 0 30px #d6539f22;
+}
+.lobby-poster-reveal img { width: 46px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; }
+.lobby-poster-reveal div { display: grid; gap: 3px; }
+.lobby-poster-reveal strong { line-height: 1.16; }
+.lobby-poster-reveal :is(span, small) { color: #ecd1e2; font-size: .72rem; }
+.lobby-poster-reveal .lobby-showtimes {
+  min-height: 42px;
+  padding: 8px 11px;
+  background: #f8d9f0;
+  color: #31162c;
+  font-size: .76rem;
+}
+.lobby-poster-reveal .lobby-showtimes:hover { background: #fff0fa; }
+@media (max-width: 900px) {
+  .lobby-poster-reveal {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    margin: 0 clamp(15px, 5vw, 40px) 13px;
+  }
+}
+@media (max-width: 370px) {
+  .lobby-poster-reveal { grid-template-columns: 35px minmax(0, 1fr) auto; gap: 7px; padding: 8px; }
+  .lobby-poster-reveal img { width: 35px; }
+  .lobby-poster-reveal .lobby-showtimes { padding-inline: 8px; }
+  .lobby-poster-reveal .lobby-showtimes svg { display: none; }
+}

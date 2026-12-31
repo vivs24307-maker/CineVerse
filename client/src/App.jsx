@@ -1,4 +1,9 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { LayoutGroup, MotionConfig } from 'motion/react';
+import { cataloguePosition } from './motion/movieNavigation.js';
+import { useCineVerseScroll } from './motion/smoothScroll.js';
+import { transition } from './motion/motion.js';
+import './motion/polish.css';
+import { Suspense, lazy, useLayoutEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { useCurtainLocation } from './motion/PageCurtain.jsx';
 import { useSiteEffects } from './motion/effects.js';
@@ -54,9 +59,9 @@ function RequireAuth({ children, admin = false }) {
   return children;
 }
 
-function ScrollToTop({ pathname }) {
+function ScrollToTop({ pathname, entryKey }) {
   // Braces matter: newer browsers return a Promise from scrollTo, which React would treat as a cleanup
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  useLayoutEffect(() => { window.scrollTo({ top: pathname === '/movies' ? cataloguePosition(entryKey) || 0 : 0, behavior: 'instant' }); }, [pathname]);
   return null;
 }
 
@@ -65,13 +70,14 @@ export default function App() {
   // Section changes play the curtain; the page underneath only swaps once the screen is covered
   const { location: shownLocation, curtain } = useCurtainLocation();
   const { pathname } = shownLocation;
+  useCineVerseScroll(pathname);
   // The seat map gets a focused, distraction-free layout like real booking apps
   const focused = pathname.startsWith('/shows/');
 
   return (
-    <>
+    <MotionConfig reducedMotion="user" transition={transition}><LayoutGroup>
       <a href="#main" className="skip-link">Skip to content</a>
-      <ScrollToTop pathname={pathname} />
+      <ScrollToTop pathname={pathname} entryKey={shownLocation.key} />
       {!focused && <Navbar />}
       <main id="main" className={focused ? 'main-focused' : 'main'}>
         <Routes location={shownLocation}>
@@ -102,6 +108,6 @@ export default function App() {
       <CityModal />
       {!focused && <BackToTop />}
       {curtain}
-    </>
+    </LayoutGroup></MotionConfig>
   );
 }

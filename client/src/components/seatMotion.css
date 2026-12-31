@@ -1,0 +1,35 @@
+.stage .eticket { animation: none; }
+.eticket-grip { touch-action: none; }
+.seat-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse, transparent 45%, #08060b8c);
+  transition: opacity .45s cubic-bezier(.22,1,.36,1);
+}
+.mode-pov .seat-vignette { opacity: 1; animation: seat-vignette-in .8s cubic-bezier(.22,1,.36,1); }
+.stage-top, .stage-legend, .stage-crumbs { transition: opacity .32s cubic-bezier(.22,1,.36,1); }
+.mode-pov :is(.stage-top, .stage-legend, .stage-crumbs) { opacity: .3; }
+.mode-pov :is(.stage-top, .stage-legend, .stage-crumbs):is(:hover, :focus-within) { opacity: 1; }
+.mode-pov .eticket-grip { display: flex; width: 100%; padding: 8px 14px; justify-content: space-between; color: #3c2640; background: #f4edf4; }
+.seat-ticket-pill { position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); right: 18px; }
+.seat-pay-shimmer { position: relative; overflow: hidden; }
+.seat-pay-shimmer:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 22%, #fff4 48%, transparent 73%);
+  animation: seat-shimmer 4.5s cubic-bezier(.22,1,.36,1) infinite;
+}
+@keyframes seat-shimmer {
+  0%, 73% { transform: translateX(-120%); opacity: 0; }
+  77% { opacity: 1; }
+  96%, 100% { transform: translateX(120%); opacity: 0; }
+}
+@keyframes seat-vignette-in { from { opacity: .15; } 75% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .seat-pay-shimmer::after { animation: none !important; opacity: 0; }
+  .mode-pov .seat-vignette { animation: none; }
+}

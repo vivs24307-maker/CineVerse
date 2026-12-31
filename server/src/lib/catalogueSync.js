@@ -27,15 +27,16 @@ export async function refreshCatalogue(db, options = {}) {
   }
 }
 
-export function startCatalogueSync(db, {
+export function createCatalogueCheck(db, {
   apiKey = config.tmdbApiKey, intervalHours = config.tmdbSyncHours, logger = console,
 } = {}) {
   if (!apiKey || !intervalHours) return () => {};
   const intervalMs = intervalHours * 3_600_000;
   let nextCheck = 0;
-  async function refreshIfDue() {
-    // Remember when the next refresh is due instead of asking the database every time (that would keep it awake)
-    if (Date.now() < nextCheck || activeSyncs.has(db)) return;
+  let checking = false;
+  return async function refreshIfDue() {
+    if (checking || Date.now() < nextCheck || activeSyncs.has(db)) return;
+    checking = true;
     try {
       const lastSuccess = Date.parse(await getMeta(db, lastSyncKey));
       if (Date.now() - lastSuccess < intervalMs) {
@@ -46,11 +47,10 @@ export function startCatalogueSync(db, {
       nextCheck = Date.now() + intervalMs;
       logger.log(`TMDB India catalogue refreshed (${inserted} new, ${updated} updated)`);
     } catch (error) {
+      nextCheck = Date.now() + 15 * 60_000;
       logger.warn(`TMDB catalogue refresh failed: ${error.message}`);
+    } finally {
+      checking = false;
     }
-  }
-  const timer = setInterval(refreshIfDue, Math.min(intervalMs, 15 * 60_000));
-  timer.unref();
-  void refreshIfDue();
-  return () => clearInterval(timer);
+  };
 }

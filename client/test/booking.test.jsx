@@ -34,7 +34,7 @@ function renderPage(path, url, Page) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
 });
 
 afterEach(() => {
@@ -94,4 +94,29 @@ test('checkout renders held seats, warns near expiry and ignores an older quote'
   await act(async () => pending[1](quote(220)));
   await act(async () => pending[0](quote(170)));
   expect(screen.getByRole('button', { name: 'Pay ₹220' }).disabled).toBe(false);
+});
+
+test('successful payment reveals a QR before opening the confirmation page', async () => {
+  const expiresAt = Date.now() + 120_000;
+  vi.spyOn(api, 'get').mockImplementation(async (path) => {
+    if (path === '/food') return { items: [] };
+    if (path === '/offers') return { coupons: [] };
+    return { show, myHold: { seats: ['A1'], expiresAt } };
+  });
+  const post = vi.spyOn(api, 'post').mockImplementation(async (path) => path.endsWith('/preview')
+    ? { quote: { total: 170, seats: [{ category: 'Classic' }], ticketAmount: 150, convenienceFee: 20, perks: [] } }
+    : { booking: { code: 'CVTEST1234', seats: [{ id: 'A1' }] } });
+  render(
+    <MemoryRouter initialEntries={['/checkout/7']}>
+      <Routes>
+        <Route path="/checkout/:showId" element={<Checkout />} />
+        <Route path="/bookings/:code" element={<h1>Confirmed ticket</h1>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Pay ₹170' }));
+  const reveal = await screen.findByRole('heading', { name: 'Booking confirmed' }, { timeout: 2500 });
+  expect(reveal.parentElement.querySelector('svg')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Confirmed ticket' })).toBeTruthy();
+  expect(post).toHaveBeenCalledWith('/bookings', expect.objectContaining({ expectedTotal: 170 }));
 });

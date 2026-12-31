@@ -1,3 +1,5 @@
+import { seatMotion } from '../motion/motion.js';
+import { prefersReducedMotion } from '../motion/prefs.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -126,6 +128,9 @@ export class CinemaScene {
     this.lightOverride = null;
     this.pointer = { x: 0, y: 0, inside: false, dirty: false, down: null, dragged: false };
     this.flight = null;
+    this.seatAnimations = new Map();
+    this.seatMatrix = new THREE.Matrix4();
+    this.motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.disposed = false;
     // free flight: where the camera is and which way it looks; held = keys/buttons currently pressed
     this.free = { pos: new THREE.Vector3(), yaw: 0, pitch: 0 };
@@ -186,7 +191,7 @@ export class CinemaScene {
     // Establishing shot: start at the screen end of the hall and glide back to the seats
     this.pose.pos.set(hall.halfW * -0.35, hall.wallH - 1.1, 2.2);
     this.pose.target.copy(start.target);
-    this.flight = { from: { pos: this.pose.pos.clone(), target: new THREE.Vector3(0, hall.screen.cy, 0) }, t: 0, dur: 2.8 };
+    this.flight = { from: { pos: this.pose.pos.clone(), target: new THREE.Vector3(0, hall.screen.cy, 0) }, t: 0, dur: prefersReducedMotion() ? .001 : 2.8 };
 
     this.bind();
     this.paint();
@@ -364,7 +369,22 @@ export class CinemaScene {
       const mat = kind === 'std'
         ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.78, sheen: 0.9, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ff9aa2') })
         : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.4 });
-      const mesh = new THREE.InstancedMesh(seatGeometry(kind, list[0].w), mat, list.length);
+      const geometry = seatGeometry(kind, list[0].w);
+      const reveal = new THREE.InstancedBufferAttribute(new Float32Array(list.length).fill(1), 1);
+      geometry.setAttribute('seatReveal', reveal);
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute float seatReveal;\nvarying float seatVisibility;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nseatVisibility = seatReveal;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float seatVisibility;')
+          .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+            if (seatVisibility < 0.999) {
+              float coverage = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+              if (coverage > seatVisibility) discard;
+            }`);
+      };
+      const mesh = new THREE.InstancedMesh(geometry, mat, list.length);
       list.forEach((s, i) => {
         m.makeTranslation(s.x, s.y, s.z);
         mesh.setMatrixAt(i, m);
@@ -463,7 +483,51 @@ export class CinemaScene {
     this.paint();
   }
 
-  setSelected(ids) { this.selected = [...ids]; this.placeMarkers(); this.paint(); }
+  setSelected(ids) {
+    if (!prefersReducedMotion()) {
+      const before = new Set(this.selected);
+      const after = new Set(ids);
+      for (const id of new Set([...before, ...after])) {
+        if (before.has(id) === after.has(id)) continue;
+        const seat = this.hall.seatById.get(id);
+        if (seat) this.seatAnimations.set(seat, { start: this.clock.elapsedTime, selected: after.has(id) });
+      }
+    }
+    this.selected = [...ids];
+    this.placeMarkers();
+    this.paint();
+  }
+
+  animateBlock(blockId) {
+    if (prefersReducedMotion()) return;
+    const seats = this.hall.seats.filter((seat) => seat.blockId === blockId);
+    const rows = [...new Set(seats.map((seat) => seat.z))].sort((a, b) => a - b);
+    for (const seat of seats) {
+      this.seatAnimations.set(seat, { start: this.clock.elapsedTime + rows.indexOf(seat.z) * seatMotion.rowDelay, wave: true });
+    }
+  }
+
+  updateSeatMotion(time) {
+    const matrix = this.seatMatrix;
+    const reduced = this.motionPreference?.matches;
+    const touched = new Set();
+    for (const [seat, animation] of this.seatAnimations) {
+      const p = reduced ? 1 : clamp((time - animation.start) / seatMotion.popDuration, 0, 1);
+      const easeOut = 1 - (1 - p) ** 3;
+      const pulse = Math.sin(p * Math.PI) * (1 - p);
+      const scale = animation.wave ? .6 + .4 * easeOut : 1 + pulse * (animation.selected ? .22 : -.12);
+      matrix.makeScale(scale, scale, scale);
+      matrix.setPosition(seat.x, seat.y, seat.z);
+      seat.mesh.setMatrixAt(seat.index, matrix);
+      seat.mesh.geometry.attributes.seatReveal.setX(seat.index, animation.wave ? .18 + .82 * easeOut : 1);
+      touched.add(seat.mesh);
+      if (p >= 1) this.seatAnimations.delete(seat);
+    }
+    for (const mesh of touched) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.geometry.attributes.seatReveal.needsUpdate = true;
+    }
+  }
 
   /** Gold "what if" seats shown while the upgrade side of the ticket is open. */
   setPreview(ids) { this.preview = [...ids]; this.placeMarkers(); this.paint(); }
@@ -476,6 +540,7 @@ export class CinemaScene {
         g.visible = Boolean(s);
         if (!s) continue;
         g.position.set(s.x, s.y, s.z);
+        g.userData.seat = s;
         g.userData.halo.scale.set(s.w + 0.1, 1.25, s.depth * 0.85);
         g.userData.halo.position.set(0, 0.62, 0.05);
         g.userData.pinBase = s.kind === 'std' ? 1.7 : 1.95;
@@ -519,23 +584,25 @@ export class CinemaScene {
   }
 
   startFlight(dur = 1.5) {
-    this.flight = { from: { pos: this.pose.pos.clone(), target: this.pose.target.clone() }, t: 0, dur };
+    this.flight = { from: { pos: this.pose.pos.clone(), target: this.pose.target.clone() }, t: 0, dur: prefersReducedMotion() ? .001 : dur };
   }
 
   flyToOverview() {
     this.activeBlock = null;
     this.setMode('overview');
-    this.startFlight(1.5);
+    this.startFlight(seatMotion.cameraDuration);
     this.paint();
   }
 
   flyToBlock(blockId) {
     if (!this.hall.blocks.has(blockId)) return;
     const changed = this.activeBlock !== blockId;
+    const previousMode = this.mode;
     this.activeBlock = blockId;
     if (this.mode !== 'block') this.setMode('block');
     else if (changed) { this.az = 0; this.zoom = 1; this.cb.onModeChange?.('block', blockId); }
-    this.startFlight(1.5);
+    if (changed || previousMode === 'overview') this.animateBlock(blockId);
+    this.startFlight(seatMotion.cameraDuration);
     this.paint();
   }
 
@@ -546,7 +613,7 @@ export class CinemaScene {
     this.povSeats = [...ids];
     this.activeBlock = first.blockId;
     this.setMode('pov');
-    this.startFlight(1.9);
+    this.startFlight(seatMotion.cameraDuration);
     this.paint();
   }
 
@@ -787,7 +854,22 @@ export class CinemaScene {
 
   bind() {
     const el = this.canvas;
+    const touches = new Map();
+    let gesture = null;
+    const metrics = () => {
+      const [a, b] = [...touches.values()];
+      return { distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), center: (a.x + b.x) / 2 };
+    };
     this.onMove = (e) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (gesture) {
+        if (touches.size === 2 && this.mode !== 'pov') {
+          const current = metrics();
+          this.zoom = clamp(gesture.zoom * gesture.distance / current.distance, .55, 1.3);
+          this.az = clamp(gesture.az - (current.center - gesture.center) * .006, -1.1, 1.1);
+        }
+        return;
+      }
       const r = el.getBoundingClientRect();
       const p = this.pointer;
       p.x = ((e.clientX - r.left) / r.width) * 2 - 1;
@@ -811,11 +893,26 @@ export class CinemaScene {
     };
     this.onDown = (e) => {
       if (this.mode === 'tour') this.stopTour(); // grabbing the view during the tour hands you the controls
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) gesture = { ...metrics(), zoom: this.zoom, az: this.az };
+        if (gesture) { el.setPointerCapture?.(e.pointerId); return; }
+      }
       this.pointer.down = { x: e.clientX, y: e.clientY, az: this.az, yaw: this.free.yaw, pitch: this.free.pitch };
       this.pointer.dragged = false;
       el.setPointerCapture?.(e.pointerId);
     };
     this.onUp = (e) => {
+      touches.delete(e.pointerId);
+      if (gesture) {
+        if (!touches.size) {
+          gesture = null;
+          this.pointer.down = null;
+          this.pointer.dragged = false;
+          this.pointer.inside = false;
+        }
+        return;
+      }
       const wasDrag = this.pointer.dragged;
       this.pointer.down = null;
       this.pointer.dragged = false;
@@ -841,6 +938,13 @@ export class CinemaScene {
           this.paint();
         }, 1500);
       }
+    };
+    this.onCancel = (e) => {
+      touches.delete(e.pointerId);
+      if (!touches.size) gesture = null;
+      this.pointer.down = null;
+      this.pointer.dragged = false;
+      this.pointer.inside = false;
     };
     this.onLeave = () => {
       this.pointer.inside = false;
@@ -874,6 +978,7 @@ export class CinemaScene {
     el.addEventListener('pointermove', this.onMove);
     el.addEventListener('pointerdown', this.onDown);
     el.addEventListener('pointerup', this.onUp);
+    el.addEventListener('pointercancel', this.onCancel);
     el.addEventListener('pointerleave', this.onLeave);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     this.ro = new ResizeObserver(() => this.resize());
@@ -988,6 +1093,7 @@ export class CinemaScene {
 
     if (this.pointer.dirty && !this.pointer.dragged) this.pick();
     this.updateCamera(dt);
+    if (this.seatAnimations.size) this.updateSeatMotion(t);
 
     const wanted = this.lightOverride == null ? this.lightTarget : (this.lightOverride ? 1 : 0);
     this.lightLevel += (wanted - this.lightLevel) * (1 - Math.exp(-dt * 3));
@@ -1008,7 +1114,12 @@ export class CinemaScene {
       pin.position.y = pinBase + Math.sin(t * 3 + g.position.x) * 0.07;
       pin.rotation.y = t * 2;
       pin.visible = this.mode !== 'pov';
-      halo.material.opacity = (this.mode === 'pov' ? 0.03 : 0.09) + Math.sin(t * 4) * 0.03;
+      halo.material.opacity = this.mode === 'pov' ? .025 : .11;
+      const pulse = this.seatAnimations.get(g.userData.seat);
+      if (this.mode !== 'pov' && pulse?.selected && !this.motionPreference?.matches) {
+        const remaining = 1 - clamp((t - pulse.start) / seatMotion.popDuration, 0, 1);
+        halo.material.opacity += .44 * remaining ** 2;
+      }
     }
     // row letters only when you are close enough to read them
     const labelOpacity = this.mode === 'block' ? 0.9 : 0;
@@ -1105,6 +1216,7 @@ export class CinemaScene {
     el.removeEventListener('pointermove', this.onMove);
     el.removeEventListener('pointerdown', this.onDown);
     el.removeEventListener('pointerup', this.onUp);
+    el.removeEventListener('pointercancel', this.onCancel);
     el.removeEventListener('pointerleave', this.onLeave);
     el.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('keydown', this.onKey);

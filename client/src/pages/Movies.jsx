@@ -1,9 +1,14 @@
+import { motion, useReducedMotion } from 'motion/react';
+import { SectionSkeleton } from '../components/Skeleton.jsx';
+import { recentCatalogue } from '../motion/movieNavigation.js';
+import { fade, fadeUp, transition } from '../motion/motion.js';
 import { useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useCity } from '../context/CityContext.jsx';
-import { Empty, ErrorBox, Loader, MovieCard, useAsync } from '../components/ui.jsx';
+import { Empty, ErrorBox, MovieCard, useAsync } from '../components/ui.jsx';
 
 export default function Movies() {
+  const reduced = useReducedMotion();
   const [params, setParams] = useSearchParams();
   const { citySlug } = useCity();
   const status = params.get('status') || 'now_showing';
@@ -16,9 +21,11 @@ export default function Movies() {
   const filters = useAsync(() => api.get('/movies/filters'), []);
   const listUrl = `/movies${qs({ status: demo ? 'all' : status, source: demo ? 'demo' : 'live', genre, language, q, sort, city: status === 'now_showing' ? citySlug : '' })}`;
   const list = useAsync(
-    () => api.get(listUrl),
+    () => api.get(listUrl).then((result) => recentCatalogue(listUrl, result)),
     [status, genre, language, q, sort, citySlug],
   );
+
+  const displayed = recentCatalogue(listUrl);
 
   const set = (key, value) => {
     const next = new URLSearchParams(params);
@@ -72,11 +79,16 @@ export default function Movies() {
           </div>
         </div>
 
-        {list.loading ? <Loader /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.data.movies.length === 0 ? (
-          <Empty title={demo || genre || language || q ? 'No movies match your filters' : 'No live listings yet'}>{demo || genre || language || q ? 'Try removing a filter or searching for something else.' : 'Open Demo movies to try the 3D seat picker.'}</Empty>
+        {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !displayed ? <SectionSkeleton count={8} /> : displayed.movies.length === 0 ? (
+          <motion.div initial="hidden" animate="shown" variants={reduced ? fade : fadeUp}><Empty title={demo || genre || language || q ? 'No movies match your filters' : 'No live listings yet'}>{demo || genre || language || q ? 'Try removing a filter or searching for something else.' : 'Open Demo movies to try the 3D seat picker.'}</Empty></motion.div>
         ) : (
-          <div className="movie-grid" data-reveal="stagger" key={`${status}-${genre}-${language}-${q}-${sort}`}>
-            {list.data.movies.map((m) => <MovieCard key={m.id} movie={m} />)}
+          <div className="movie-grid" key={`${status}-${genre}-${language}-${q}-${sort}`}>
+            {displayed.movies.map((m, index) => (
+              <motion.div key={m.id} initial="hidden" whileInView="shown" viewport={{ once: true, amount: .15 }}
+                variants={reduced ? fade : { ...fadeUp, shown: { ...fadeUp.shown, transition: { ...transition, delay: (index % 4) * .06 } } }}>
+                <MovieCard movie={m} shared />
+              </motion.div>
+            ))}
           </div>
         )}
       </section>

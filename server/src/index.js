@@ -1,4 +1,4 @@
-import { startCatalogueSync } from './lib/catalogueSync.js';
+import { createCatalogueCheck } from './lib/catalogueSync.js';
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { db } from './db.js';
@@ -25,7 +25,9 @@ await db.transaction(async (tx) => {
 // that are open right now. With nobody watching it makes no query, which lets a serverless database go to sleep.
 await seatInventory.expireHolds();
 
-const app = createApp();
+const checkCatalogue = createCatalogueCheck(db);
+void checkCatalogue();
+const app = createApp({ checkCatalogue });
 
 // Housekeeping: keep the programme 7 days ahead and release expired seat holds.
 setInterval(async () => {
@@ -43,13 +45,11 @@ setInterval(() => {
   seatInventory.expireHolds(watched).then((shows) => shows.forEach(notifySeats)).catch((error) => console.error('Could not expire seat holds:', error));
 }, 30_000).unref();
 
-const stopCatalogueSync = startCatalogueSync(db);
 const server = app.listen(config.port, () => {
   console.log(`🍿 CineVerse API running on http://localhost:${config.port}`);
 });
 
 function shutdown() {
-  stopCatalogueSync();
   stopSeatEvents();
   server.close();
   server.closeAllConnections();
